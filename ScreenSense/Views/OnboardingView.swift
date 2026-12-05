@@ -459,12 +459,11 @@ struct ReasonList: View {
     var staggered = false
     @FocusState private var typing: Bool
 
-    private var otherBinding: Binding<String> {
-        Binding(
-            get: { model.profile.otherReason },
-            set: { value in model.updateProfile { $0.otherReason = value } }
-        )
-    }
+    /// The field's own copy of the text. Trimming it here, rather than only in
+    /// the saved profile, is what makes the field itself stop at the limit:
+    /// once the saved text is full, extra typing does not change it, so the
+    /// view would never redraw and the field would keep the extra characters.
+    @State private var draft = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -491,8 +490,14 @@ struct ReasonList: View {
 
     private var otherField: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            TextField("", text: otherBinding, prompt: Text("What's your reason?").foregroundColor(Theme.faint))
+            TextField("", text: $draft, prompt: Text("What's your reason?").foregroundColor(Theme.faint))
                 .font(.system(size: 17))
+                .onAppear { draft = model.profile.otherReason }
+                .onChange(of: draft) { value in
+                    let trimmed = String(value.prefix(UserProfile.otherReasonLimit))
+                    if trimmed != value { draft = trimmed }
+                    model.updateProfile { $0.otherReason = trimmed }
+                }
                 .focused($typing)
                 .submitLabel(.done)
                 .onSubmit { typing = false }
@@ -500,7 +505,7 @@ struct ReasonList: View {
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(typing ? Theme.foreground : Theme.hairline).frame(height: 1)
                 }
-            Text("\(model.profile.otherReason.count)/\(UserProfile.otherReasonLimit)")
+            Text("\(draft.count)/\(UserProfile.otherReasonLimit)")
                 .font(.system(size: 11))
                 .monospacedDigit()
                 .foregroundColor(Theme.faint)
