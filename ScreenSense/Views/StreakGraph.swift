@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One point per day, height by level.
+/// One point per day, week or month, height by level.
 ///
 /// Drawn by hand rather than charted, for the same reason the break ring is: the
 /// y axis here is five named rungs, not a number line. A chart would want to
@@ -11,7 +11,18 @@ import SwiftUI
 /// rather than sloping across them, because a straight line through days the
 /// app knew nothing about is a claim it cannot make.
 struct StreakGraph: View {
-    let points: [AppModel.DayPoint]
+    /// What the graph needs to know about a day, a week or a month.
+    struct Point: Identifiable {
+        let id: String
+        /// Under the point: a weekday, a week's first day, a month's initial.
+        let label: String
+        /// `nil` when the app has no record for it, and the line breaks there.
+        let level: StreakLevel?
+        /// Today, this week or this month: drawn larger, labelled brighter.
+        let isCurrent: Bool
+    }
+
+    let points: [Point]
     /// The rung the flame is on now. Its line is drawn solid and its name lit,
     /// so the graph says where today stands before any point is traced.
     let current: StreakLevel
@@ -23,12 +34,6 @@ struct StreakGraph: View {
     /// Keeps the first and last points off the edges, so their dots are whole
     /// and their day names have somewhere to sit.
     private let inset: CGFloat = 15
-
-    private static let weekday: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("EEE")
-        return formatter
-    }()
 
     var body: some View {
         GeometryReader { geo in
@@ -47,16 +52,14 @@ struct StreakGraph: View {
         .accessibilityLabel(summary)
     }
 
-    /// One name per day along the bottom. Today is called Today rather than by
-    /// its weekday — it is the point everything else is read relative to, and
-    /// counting back from "Fri" to work out which end you are looking at is
-    /// exactly the work a label is supposed to save.
+    /// One name per point along the bottom. The current one is brighter, and
+    /// on the week graph it is called Today rather than by its weekday — it is
+    /// the point everything else is read relative to.
     private func days(width: CGFloat, plotHeight: CGFloat) -> some View {
         ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
-            let isToday = index == points.count - 1
-            Text(isToday ? "Today" : Self.weekday.string(from: point.date))
+            Text(point.label)
                 .font(.system(size: 12))
-                .foregroundColor(isToday ? Theme.foreground : Theme.faint)
+                .foregroundColor(point.isCurrent ? Theme.foreground : Theme.faint)
                 .fixedSize()
                 .position(x: x(index, in: width), y: plotHeight + dayLabelHeight / 2)
         }
@@ -99,7 +102,7 @@ struct StreakGraph: View {
                 // Today is drawn larger and solid: "where am I now" is the first
                 // thing anyone looks for on a line that ends somewhere. The rest
                 // are rings, so the line reads through them.
-                let isToday = index == points.count - 1
+                let isToday = point.isCurrent
                 let diameter: CGFloat = isToday ? 9 : 5
                 Circle()
                     .fill(isToday ? level.tint : Theme.background)
@@ -162,7 +165,7 @@ struct StreakGraph: View {
 
     private var summary: String {
         let drawn = points.compactMap(\.level)
-        guard let latest = drawn.last else { return "No days recorded yet" }
-        return "\(drawn.count) days recorded, most recently at \(latest.name)"
+        guard let latest = drawn.last else { return "Nothing recorded yet" }
+        return "\(drawn.count) of \(points.count) recorded, most recently at \(latest.name)"
     }
 }
