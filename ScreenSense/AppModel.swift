@@ -308,6 +308,86 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Average minutes a day over each of the last `count` weeks, oldest
+    /// first, the current week last and still going. Weeks start on the
+    /// calendar's first weekday.
+    func weeklyAverages(count: Int) -> [PeriodPoint] {
+        let calendar = Calendar.current
+        guard let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now) else { return [] }
+        return stride(from: count - 1, through: 0, by: -1).compactMap { back in
+            guard let start = calendar.date(byAdding: .weekOfYear, value: -back, to: thisWeek.start),
+                  let end = calendar.date(byAdding: .day, value: 7, to: start) else { return nil }
+            return period(from: start, to: end, isCurrent: back == 0, calendar: calendar)
+        }
+    }
+
+    /// Average minutes a day over each of the last `count` calendar months,
+    /// oldest first, the current month last.
+    func monthlyAverages(count: Int) -> [PeriodPoint] {
+        let calendar = Calendar.current
+        guard let thisMonth = calendar.dateInterval(of: .month, for: now) else { return [] }
+        return stride(from: count - 1, through: 0, by: -1).compactMap { back in
+            guard let start = calendar.date(byAdding: .month, value: -back, to: thisMonth.start),
+                  let end = calendar.date(byAdding: .month, value: 1, to: start) else { return nil }
+            return period(from: start, to: end, isCurrent: back == 0, calendar: calendar)
+        }
+    }
+
+    /// Only days the app was watching count, and today counts as it goes, the
+    /// same as the flame's own average. The level is read on the ladder in
+    /// force on the period's last recorded day.
+    private func period(from start: Date, to end: Date, isCurrent: Bool, calendar: Calendar) -> PeriodPoint {
+        var day = start
+        var total = 0
+        var counted = 0
+        var lastKey: String?
+        while day < end, day <= now {
+            if state.hasRecord(for: day, now: now, calendar: calendar) {
+                let key = BreakState.dayKey(for: day, calendar: calendar)
+                total += state.unblocked(on: key)
+                counted += 1
+                lastKey = key
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        guard counted > 0, let lastKey else {
+            return PeriodPoint(start: start, days: 0, minutes: nil, level: nil, isCurrent: isCurrent)
+        }
+        let average = Double(total) / Double(counted)
+        let baseline = state.baseline(on: lastKey, current: baselineMinutes)
+        return PeriodPoint(
+            start: start,
+            days: counted,
+            minutes: average,
+            level: StreakLevel.level(forDailyMinutes: average, baseline: baseline),
+            isCurrent: isCurrent
+        )
+    }
+
+    /// Average minutes a day over every recorded day in `points`, weighted by
+    /// days so a half-recorded week does not count as much as a full one.
+    func overallAverage(_ points: [PeriodPoint]) -> (minutes: Double, days: Int, level: StreakLevel)? {
+        let days = points.reduce(0) { $0 + $1.days }
+        guard days > 0 else { return nil }
+        let total = points.reduce(0.0) { $0 + ($1.minutes ?? 0) * Double($1.days) }
+        let average = total / Double(days)
+        return (average, days, StreakLevel.level(forDailyMinutes: average, baseline: baselineMinutes))
+    }
+
+    /// A week or a month on the Month and Year graphs.
+    struct PeriodPoint: Identifiable {
+        let start: Date
+        /// Days in it the app has a record for.
+        let days: Int
+        /// Average a day; `nil` when no day in it was recorded.
+        let minutes: Double?
+        let level: StreakLevel?
+        let isCurrent: Bool
+
+        var id: Date { start }
+    }
+
     /// One day on the streak graph.
     struct DayPoint: Identifiable {
         let date: Date

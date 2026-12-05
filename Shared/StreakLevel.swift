@@ -77,8 +77,8 @@ enum StreakLevel: Int, CaseIterable, Comparable {
         return min(1, max(0, (Double(ceiling) - minutes) / span))
     }
 
-    /// Minutes a day that could still be spent before this level gives way;
-    /// `nil` at the bottom, where nothing gives way.
+    /// Minutes a day that could still be spent before you drop below this level;
+    /// `nil` at the bottom, where there is nothing to drop to.
     func headroom(atDailyMinutes minutes: Double, baseline: Int) -> Double? {
         guard let ceiling = ceiling(baseline: baseline) else { return nil }
         return max(0, Double(ceiling) - minutes)

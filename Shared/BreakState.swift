@@ -28,10 +28,10 @@ enum BreakRules {
     /// window that backs it up.
     static let minimumScheduleMinutes = 15
 
-    /// Days of per-day usage kept on disk. Thirty is enough to draw a graph
-    /// with room to spare, and thirty small integers is nothing next to the
-    /// payload this already round-trips on every read.
-    static let usageHistoryDays = 30
+    /// Days of per-day usage kept on disk: a year for the Year graph, plus a
+    /// month so the oldest month on it is whole. Around 400 small integers,
+    /// a few kilobytes in a file every process already reads.
+    static let usageHistoryDays = 400
 
     /// Days of finished usage the flame's level is averaged over.
     ///

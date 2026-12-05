@@ -13,6 +13,7 @@ struct StreakView: View {
     /// leaves each of them enough width to be labelled and read individually.
     private let window = 7
 
+    @State private var range: Range = .week
     @State private var isAskingBaseline = false
     /// Asked at most once per launch. The sheet is dismissible, and re-opening
     /// it every time this tab is touched would turn one question into nagging.
@@ -126,27 +127,53 @@ struct StreakView: View {
             return "Nothing below \(model.streakLevel.name) to drop to."
         }
         let room = headroom < 10 ? String(format: "%.1f", headroom) : "\(Int(headroom.rounded()))"
-        return "\(room) more min a day and \(model.streakLevel.name) gives way to \(below.name)."
+        return "At \(room) more min a day, you drop to \(below.name)."
     }
 
     // MARK: - Graph
 
+    /// The week is one point a day. The month and the year are one point per
+    /// week or per month, each the average a day over it, so a long stretch
+    /// reads as a trend rather than as hundreds of dots.
+    private enum Range: String, CaseIterable, Identifiable {
+        case week = "Week", month = "Month", year = "Year"
+        var id: String { rawValue }
+    }
+
+    private static let weeksShown = 5
+    private static let monthsShown = 12
+
     private var graphSection: some View {
-        let points = model.dailyLevels(days: window)
+        let points = graphPoints
 
         return VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("Last \(window) days")
+            SectionLabel(rangeTitle)
             Rule()
+
+            HStack(spacing: 8) {
+                ForEach(Range.allCases) { option in
+                    ChoiceChip(title: option.rawValue, selected: range == option) {
+                        withAnimation(.easeOut(duration: 0.2)) { range = option }
+                    }
+                }
+            }
+            .padding(.top, 16)
 
             StreakGraph(points: points, current: model.streakLevel)
                 .frame(height: 156)
                 .padding(.top, 20)
 
-            // No caption. The rungs are named down the side and the days are
-            // named along the bottom, which is the whole of what a sentence
-            // under it used to say.
-            if points.allSatisfy({ $0.level == nil }) {
-                Text("Nothing to plot yet — the line starts once a day is behind you.")
+            if range != .week, let average = rangeAverage {
+                figure(
+                    minutes(average.minutes),
+                    "min a day, over \(average.days) day\(average.days == 1 ? "" : "s")",
+                    level: average.level
+                )
+                .padding(.top, 20)
+            }
+
+            if let note = graphNote(points) {
+                Text(note)
                     .font(.system(size: 13))
                     .foregroundColor(Theme.faint)
                     .fixedSize(horizontal: false, vertical: true)
@@ -154,6 +181,72 @@ struct StreakView: View {
             }
         }
         .padding(.top, 48)
+    }
+
+    private var rangeTitle: String {
+        switch range {
+        case .week: return "Last \(window) days"
+        case .month: return "Last \(Self.weeksShown) weeks, average a day"
+        case .year: return "Last \(Self.monthsShown) months, average a day"
+        }
+    }
+
+    private var graphPoints: [StreakGraph.Point] {
+        switch range {
+        case .week:
+            let days = model.dailyLevels(days: window)
+            return days.enumerated().map { index, day in
+                let isToday = index == days.count - 1
+                return StreakGraph.Point(
+                    id: day.key,
+                    label: isToday ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated)),
+                    level: day.level,
+                    isCurrent: isToday
+                )
+            }
+        case .month:
+            return model.weeklyAverages(count: Self.weeksShown).map { week in
+                StreakGraph.Point(
+                    id: "\(week.start.timeIntervalSince1970)",
+                    label: week.isCurrent ? "This week" : week.start.formatted(.dateTime.month(.abbreviated).day()),
+                    level: week.level,
+                    isCurrent: week.isCurrent
+                )
+            }
+        case .year:
+            return model.monthlyAverages(count: Self.monthsShown).map { month in
+                StreakGraph.Point(
+                    id: "\(month.start.timeIntervalSince1970)",
+                    label: month.start.formatted(.dateTime.month(.narrow)),
+                    level: month.level,
+                    isCurrent: month.isCurrent
+                )
+            }
+        }
+    }
+
+    /// The average a day over the whole month or year on show.
+    private var rangeAverage: (minutes: Double, days: Int, level: StreakLevel)? {
+        switch range {
+        case .week: return nil
+        case .month: return model.overallAverage(model.weeklyAverages(count: Self.weeksShown))
+        case .year: return model.overallAverage(model.monthlyAverages(count: Self.monthsShown))
+        }
+    }
+
+    private func graphNote(_ points: [StreakGraph.Point]) -> String? {
+        let recorded = points.filter { $0.level != nil }.count
+        if recorded == 0 {
+            return "Nothing to plot yet. The line starts once a day is behind you."
+        }
+        switch range {
+        case .week:
+            return nil
+        case .month:
+            return recorded < points.count ? "Weeks without a record are left out." : nil
+        case .year:
+            return recorded < points.count ? "Months without a record are left out. They fill in as you keep using ScreenSense." : nil
+        }
     }
 
     // MARK: - What the rungs are cut from
