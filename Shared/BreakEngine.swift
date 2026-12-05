@@ -33,9 +33,9 @@ enum BreakEngine {
                 return "Cooling down. You can start another break in \(minutes) minute\(minutes == 1 ? "" : "s")."
             case .studying(let seconds):
                 let minutes = BreakState.minutesRoundedUp(from: seconds)
-                return "You're in a study session. Breaks are back in \(minutes) minute\(minutes == 1 ? "" : "s")."
+                return "You're in a \(SessionWording.current.sessionNameLower). Breaks are back in \(minutes) minute\(minutes == 1 ? "" : "s")."
             case .blockingOff:
-                return "Turn blocking on in Settings first — a study session keeps your blocked apps blocked."
+                return "Turn blocking on in Settings first — a \(SessionWording.current.sessionNameLower) keeps your blocked apps blocked."
             case .schedulingFailed(let reason):
                 return "Couldn't schedule the break: \(reason)"
             }
@@ -264,6 +264,15 @@ enum BreakEngine {
             }
             state.studyStartedAt = nil
             state.studyEndsAt = nil
+        }
+        // Leave it for the app to ask about: what got done goes in the log or
+        // the journal. Ended at the scheduled time unless it was cut short, so
+        // a session the monitor closes late still counts its real length.
+        if let started = existing.studyStartedAt, let end = existing.studyEndsAt {
+            let early = now < end
+            JournalStore.recordFinished(
+                FinishedSession(startedAt: started, endedAt: early ? now : end, endedEarly: early)
+            )
         }
         // Back to the ordinary block screen, with a break on offer again.
         if existing.blockingEnabled {

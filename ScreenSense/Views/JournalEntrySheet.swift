@@ -1,0 +1,204 @@
+import SwiftUI
+
+/// Writes one entry in the log or the journal: straight after a
+/// session, from the "New entry" button, or to change one already written.
+struct JournalEntrySheet: View {
+    enum Mode {
+        /// Asked when a session ends. Has to be saved or skipped, so it can't
+        /// be swiped away and asked again later by accident.
+        case finished(FinishedSession)
+        case new
+        case edit(JournalEntry)
+    }
+
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    let mode: Mode
+    @State private var entry: JournalEntry
+    @State private var confirmingDelete = false
+    @FocusState private var focused: Field?
+
+    private enum Field { case subject, text }
+
+    init(mode: Mode) {
+        self.mode = mode
+        switch mode {
+        case .finished(let session):
+            _entry = State(initialValue: JournalEntry(
+                date: session.endedAt, minutes: session.minutes, endedEarly: session.endedEarly
+            ))
+        case .new:
+            _entry = State(initialValue: JournalEntry(date: .now, minutes: 0))
+        case .edit(let existing):
+            _entry = State(initialValue: existing)
+        }
+    }
+
+    private var wording: SessionWording { model.wording }
+
+    private var isFinished: Bool {
+        if case .finished = mode { return true }
+        return false
+    }
+
+    private var isEditing: Bool {
+        if case .edit = mode { return true }
+        return false
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenTitle(isEditing ? "Edit entry" : wording.entryQuestion)
+                    if let meta {
+                        Text(meta)
+                            .font(.system(size: 15))
+                            .foregroundColor(Theme.muted)
+                            .padding(.top, -12)
+                            .padding(.bottom, 24)
+                    }
+
+                    if wording.isStudent || !entry.subject.isEmpty {
+                        subjectField
+                    }
+                    textField
+
+                    actions.padding(.top, 32)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 32)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.background.ignoresSafeArea())
+            .pushedScreen(wording.logName)
+            .toolbar {
+                if !isFinished {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }.foregroundColor(Theme.muted)
+                    }
+                }
+            }
+        }
+        .foregroundColor(Theme.foreground)
+        .tint(Theme.muted)
+        .interactiveDismissDisabled(isFinished)
+        .onAppear {
+            if !isEditing { focused = wording.isStudent && entry.subject.isEmpty ? .subject : .text }
+        }
+    }
+
+    /// "25 min · ended 4:30 PM", or the date alone for an entry added by hand.
+    private var meta: String? {
+        let time = entry.date.formatted(date: .omitted, time: .shortened)
+        guard entry.minutes > 0 else {
+            return isEditing ? entry.date.formatted(date: .abbreviated, time: .shortened) : nil
+        }
+        let length = BreakRules.studyLengthText(entry.minutes)
+        let day = Calendar.current.isDateInToday(entry.date) ? "" : entry.date.formatted(.dateTime.month().day()) + ", "
+        return "\(length) \(wording.sessionNameLower), \(entry.endedEarly ? "ended early" : "ended") \(day)\(time)"
+    }
+
+    // MARK: - Fields
+
+    private var subjectField: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel("Class")
+            underlined(
+                TextField("", text: $entry.subject, prompt: Text("Biology, Calc II…").foregroundColor(Theme.faint))
+                    .font(.system(size: 17))
+                    .focused($focused, equals: .subject)
+                    .submitLabel(.next)
+                    .onSubmit { focused = .text },
+                active: focused == .subject
+            )
+
+            let recent = model.recentSubjects.prefix(8)
+            if !recent.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(recent), id: \.self) { subject in
+                            subjectChip(subject)
+                        }
+                    }
+                }
+                .padding(.top, 12)
+            }
+        }
+        .padding(.bottom, 28)
+    }
+
+    private func subjectChip(_ subject: String) -> some View {
+        let selected = entry.subject.caseInsensitiveCompare(subject) == .orderedSame
+        return Button {
+            entry.subject = selected ? "" : subject
+        } label: {
+            Text(subject)
+                .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .foregroundColor(selected ? Theme.background : Theme.muted)
+                .background(selected ? Theme.foreground : Color.clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(selected ? Theme.foreground : Theme.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var textField: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(wording.isStudent ? "What you did" : "Notes")
+            underlined(
+                TextField("", text: $entry.text, prompt: Text(wording.entryPlaceholder).foregroundColor(Theme.faint), axis: .vertical)
+                    .font(.system(size: 17))
+                    .lineLimit(3...12)
+                    .focused($focused, equals: .text),
+                active: focused == .text
+            )
+        }
+    }
+
+    private func underlined(_ field: some View, active: Bool) -> some View {
+        field
+            .padding(.vertical, 10)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(active ? Theme.foreground : Theme.hairline).frame(height: 1)
+            }
+    }
+
+    // MARK: - Actions
+
+    private var actions: some View {
+        VStack(spacing: 8) {
+            Button("Save") {
+                model.saveEntry(entry)
+                if isFinished { model.dismissFinishedSession() }
+                dismiss()
+            }
+            .buttonStyle(PillButtonStyle())
+            .disabled(entry.isEmpty)
+
+            if isFinished {
+                Button("Skip") {
+                    model.dismissFinishedSession()
+                    dismiss()
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+            }
+
+            if isEditing {
+                Button("Delete entry") { confirmingDelete = true }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .confirmationDialog("Delete this entry?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) {
+                            model.deleteEntry(entry)
+                            dismiss()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    }
+            }
+        }
+    }
+}

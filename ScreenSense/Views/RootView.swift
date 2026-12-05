@@ -6,12 +6,19 @@ struct RootView: View {
     @State private var tab: Tab = .breaks
     @AppStorage(OnboardingKeys.completed) private var onboarded = false
 
-    /// Two tabs, not three. Settings stays behind the gear on the home screen,
+    /// Settings is not a tab. It stays behind the gear on the home screen,
     /// because it holds the switch that turns blocking off — and putting that a
     /// thumb's reach from every screen would undo the point of moving it there.
     enum Tab: Hashable {
         case breaks
         case streak
+        case journal
+    }
+
+    /// Only cleared by Save or Skip in the sheet, never by the binding, so a
+    /// finished session is dropped by nothing but an answer.
+    private var finishedSession: Binding<FinishedSession?> {
+        Binding(get: { model.finishedSession }, set: { _ in })
     }
 
     init() {
@@ -49,6 +56,16 @@ struct RootView: View {
                     StreakView()
                         .tabItem { Label("Streak", systemImage: "flame") }
                         .tag(Tab.streak)
+
+                    JournalView()
+                        .tabItem { Label(model.wording.tabName, systemImage: model.wording.tabSymbol) }
+                        .tag(Tab.journal)
+                }
+                // Asked wherever the app happens to be, as soon as it is open
+                // after a session ends — including one that ended while it was
+                // closed.
+                .sheet(item: finishedSession) { session in
+                    JournalEntrySheet(mode: .finished(session)).environmentObject(model)
                 }
             } else {
                 PermissionView()
