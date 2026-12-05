@@ -255,29 +255,22 @@ struct OnboardingView: View {
         }
     }
 
-    private static let roles: [(UserProfile.Role, String, String)] = [
-        (.school, "In high school", "Study sessions up front, tagged by class"),
-        (.college, "In college or university", "Study sessions up front, tagged by class"),
-        (.work, "Working", "Focus blocks for the workday"),
-        (.other, "Something else", "The plain version, nothing assumed"),
-    ]
-
     private var aboutPage: some View {
         QuestionPage(
             eyebrow: "About you",
             title: "Which sounds most like you?",
-            subtitle: "It decides what we ask when you jot down what you did instead."
+            subtitle: "It decides what your sessions are called and what you write after them."
         ) {
             VStack(spacing: 0) {
                 Rule()
-                ForEach(Array(Self.roles.enumerated()), id: \.element.0) { index, item in
+                ForEach(Array(UserProfile.Role.allCases.enumerated()), id: \.element) { index, role in
                     OptionRow(
-                        title: item.1,
-                        subtitle: item.2,
-                        selected: model.profile.role == item.0,
+                        title: role.title,
+                        subtitle: role.summary,
+                        selected: model.profile.role == role,
                         shape: .circle,
                         height: 72
-                    ) { model.updateProfile { $0.role = item.0 } }
+                    ) { model.updateProfile { $0.role = role } }
                     .rise(0.29 + Double(index) * 0.06)
                 }
             }
@@ -354,7 +347,7 @@ struct OnboardingView: View {
                     Text("How it shows up later")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(Theme.muted)
-                    Text("After a study session or at the end of the day: “What did you do instead?” Tap one, add a line if you like. Your notes stay on this phone.")
+                    Text("After each session, you write down what you did. Your notes stay on this phone.")
                         .font(.system(size: 15))
                         .lineSpacing(3)
                         .foregroundColor(Theme.muted)

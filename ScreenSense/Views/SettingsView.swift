@@ -48,7 +48,10 @@ struct SettingsView: View {
                 }
 
                 SectionLabel("You").padding(.top, 40)
-                RuledList { reasonsRow }
+                RuledList {
+                    roleRow
+                    reasonsRow
+                }
 
                 #if DEBUG
                 SectionLabel("Support").padding(.top, 40)
@@ -128,7 +131,7 @@ struct SettingsView: View {
             .opacity(model.blockedCount == 0 || model.isStudying ? 0.45 : 1)
 
             if model.isStudying, let end = model.state.studyEndsAt {
-                note("Locked until your study session ends at \(end.formatted(date: .omitted, time: .shortened)).")
+                note("Locked until your \(model.wording.sessionNameLower) ends at \(end.formatted(date: .omitted, time: .shortened)).")
             }
 
             // Said at the switch, not on Home, because this is now the only place
@@ -388,6 +391,24 @@ struct SettingsView: View {
     }
 
     // MARK: - You
+
+    /// Decides whether sessions are study sessions with a log, or
+    /// focus periods with a journal.
+    private var roleRow: some View {
+        NavigationLink {
+            RoleView()
+        } label: {
+            HStack(spacing: 16) {
+                rowTitle("What you do", model.profile.role.map { "\($0.title). \($0.summary)." } ?? "Not picked. Focus periods and a journal.")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(Theme.faint)
+            }
+            .contentShape(Rectangle())
+            .ruledRow()
+        }
+        .buttonStyle(.plain)
+    }
 
     private var reasonsRow: some View {
         NavigationLink {

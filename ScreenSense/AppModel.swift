@@ -18,6 +18,11 @@ final class AppModel: ObservableObject {
     @Published var selection: FamilyActivitySelection
     @Published var isPickerPresented = false
     @Published var errorMessage: String?
+    /// Newest first.
+    @Published private(set) var journal: [JournalEntry]
+    /// A session that ended and has not been written up or skipped. The app
+    /// asks about it as soon as it is on screen.
+    @Published private(set) var finishedSession: FinishedSession?
 
     /// Drives the countdown label. Republished every second only while a break
     /// is actually running.
@@ -31,6 +36,8 @@ final class AppModel: ObservableObject {
         profile = BreakStore.loadProfileIfSaved() ?? Self.migrateOnboardingAnswers()
         selection = BreakStore.loadSelection()
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
+        journal = JournalStore.loadEntries()
+        finishedSession = JournalStore.loadPending()
     }
 
     /// The first onboarding build kept its answers in the app's own defaults,
@@ -63,6 +70,44 @@ final class AppModel: ObservableObject {
         guard updated != profile else { return }
         profile = updated
         BreakStore.saveProfile(updated)
+    }
+
+    // MARK: - Journal
+
+    /// Study session and log, or focus period and journal.
+    var wording: SessionWording { SessionWording(role: profile.role) }
+
+    /// Adds the entry, or replaces the one with the same id.
+    func saveEntry(_ entry: JournalEntry) {
+        var entry = entry
+        entry.subject = entry.subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.text = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var entries = journal.filter { $0.id != entry.id }
+        entries.append(entry)
+        entries.sort { $0.date > $1.date }
+        journal = entries
+        JournalStore.saveEntries(entries)
+    }
+
+    func deleteEntry(_ entry: JournalEntry) {
+        journal.removeAll { $0.id == entry.id }
+        JournalStore.saveEntries(journal)
+    }
+
+    /// Answered or skipped, the session is not asked about again.
+    func dismissFinishedSession() {
+        finishedSession = nil
+        JournalStore.clearPending()
+    }
+
+    /// Classes already used, most recent first, for one-tap picking.
+    var recentSubjects: [String] {
+        var seen = Set<String>()
+        return journal.compactMap { entry in
+            let key = entry.subject.lowercased()
+            guard !entry.subject.isEmpty, seen.insert(key).inserted else { return nil }
+            return entry.subject
+        }
     }
 
     // MARK: - Derived
@@ -343,6 +388,7 @@ final class AppModel: ObservableObject {
         profile = BreakStore.loadProfile()
         selection = BreakStore.loadSelection()
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
+        finishedSession = JournalStore.loadPending()
         now = .now
         updateTicker()
     }
@@ -402,7 +448,7 @@ final class AppModel: ObservableObject {
         // Settings disables the switch for the session; this is the same rule
         // for any other path that gets here.
         guard enabled || !isStudying else {
-            errorMessage = "Blocking stays on until your study session ends."
+            errorMessage = "Blocking stays on until your \(wording.sessionNameLower) ends."
             return
         }
         guard !(enabled && selection.isEmpty && !PreviewEnvironment.isSimulator) else {

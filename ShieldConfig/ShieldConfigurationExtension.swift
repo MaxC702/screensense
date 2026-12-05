@@ -46,8 +46,8 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     /// sleep cue at 22:00 and as a non sequitur at 14:00, so before 21:00 the
     /// spent budget gets a lock instead — same message, no implication that the
     /// user should be in bed.
-    private static func symbol(studying: Bool, coolingDown: Bool, hasBreaks: Bool, now: Date = .now) -> String {
-        if studying { return "book.fill" }
+    private static func symbol(studying: Bool, coolingDown: Bool, hasBreaks: Bool, wording: SessionWording, now: Date = .now) -> String {
+        if studying { return wording.sessionSymbol }
         if !hasBreaks {
             let hour = Calendar.current.component(.hour, from: now)
             return hour >= 21 ? "moon.zzz.fill" : "lock.fill"
@@ -60,6 +60,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         // extension was spawned.
         let state = BreakStore.loadState()
         let settings = BreakStore.loadSettings()
+        let wording = SessionWording.current
         let remaining = state.breaksRemaining(limit: settings.breaksPerDay)
         let minutes = BreakRules.clampMinutes(settings.breakMinutes)
 
@@ -107,7 +108,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         // redraws as "Done for today".
         if let end = state.studyEndsAt, studying {
             let time = end.formatted(date: .omitted, time: .shortened)
-            title = "Studying"
+            title = wording.running
             subtitle = "Session ends at \(time). Breaks are off until then."
             primaryLabel = hasBreaks ? "Next break after \(time)" : "Session ends at \(time)"
         } else if !hasBreaks {
@@ -151,7 +152,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             // The app's `Theme` palette, which this target cannot import: the
             // page, paper-white ink, and the primary button drawn in that ink.
             backgroundColor: UIColor(red: 0.059, green: 0.059, blue: 0.055, alpha: 0.93),
-            icon: UIImage(systemName: Self.symbol(studying: studying, coolingDown: coolingDown, hasBreaks: hasBreaks)),
+            icon: UIImage(systemName: Self.symbol(studying: studying, coolingDown: coolingDown, hasBreaks: hasBreaks, wording: wording)),
             title: ShieldConfiguration.Label(
                 text: title,
                 color: Self.ink

@@ -409,8 +409,8 @@ struct HomeView: View {
 
     private var studySection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("Study")
-            Text("Study session")
+            SectionLabel(model.wording.sectionLabel)
+            Text(model.wording.sessionName)
                 .font(Theme.display(24))
             Text(studySubtitle)
                 .font(.system(size: 14))
@@ -467,7 +467,7 @@ struct HomeView: View {
 
     private var studyHero: some View {
         hero(
-            title: "Studying",
+            title: model.wording.running,
             meta: model.state.studyEndsAt.map { "Ends \($0.formatted(date: .omitted, time: .shortened))" }
         ) {
             HeroRing(fraction: model.studyProgress) {
@@ -476,7 +476,7 @@ struct HomeView: View {
         } actions: {
             // Always a way out, never a free one: it asks first, and says what it
             // costs before the tap that pays it.
-            Button("End session early") { confirmingEndStudy = true }
+            Button(model.wording.endEarly) { confirmingEndStudy = true }
                 .buttonStyle(PillButtonStyle(kind: .secondary))
                 .confirmationDialog(
                     endStudyTitle,
@@ -485,7 +485,7 @@ struct HomeView: View {
                 ) {
                     Button(model.streakDays > 0 ? "End session and lose streak" : "End session",
                            role: .destructive) { model.endStudyEarly() }
-                    Button("Keep studying", role: .cancel) {}
+                    Button(model.wording.keepGoing, role: .cancel) {}
                 } message: {
                     Text(endStudyMessage)
                 }
@@ -500,7 +500,7 @@ struct HomeView: View {
 
     private var endStudyMessage: String {
         guard model.streakDays > 0 else { return "Your breaks come back straight away." }
-        var message = "Quitting a session costs the same as switching blocking off: the streak goes back to zero today"
+        var message = "Quitting early costs the same as switching blocking off: the streak goes back to zero today"
         if model.streakDays >= StreakLevel.minimumRunToPenalise, model.streakLevel.previous != nil {
             message += " and the flame drops a level"
         }

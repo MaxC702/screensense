@@ -40,3 +40,41 @@ extension UserProfile {
         }
     }
 }
+
+/// "Which sounds most like you?" from onboarding, changeable later. Students
+/// get study sessions and a log; everyone else gets focus periods and
+/// a journal. Entries already written are kept either way.
+struct RoleView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ScreenTitle("What you do")
+                Text("This decides what your sessions are called and what you write after them. Entries you already wrote are kept.")
+                    .font(.system(size: 15))
+                    .lineSpacing(3)
+                    .foregroundColor(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, -12)
+                    .padding(.bottom, 24)
+                VStack(spacing: 0) {
+                    Rule()
+                    ForEach(UserProfile.Role.allCases) { role in
+                        OptionRow(
+                            title: role.title,
+                            subtitle: role.summary,
+                            selected: model.profile.role == role,
+                            shape: .circle,
+                            height: 72
+                        ) { model.updateProfile { $0.role = role } }
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 48)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .pushedScreen("What you do")
+    }
+}
