@@ -40,8 +40,8 @@ struct SessionWording {
     }
     var emptyLog: String {
         isStudent
-            ? "Nothing logged yet. When a study session ends, you'll be asked what you worked on."
-            : "Nothing written yet. When a focus period ends, you'll be asked what you got done."
+            ? "Nothing logged yet. Once a day you'll be asked what you did instead of your blocked apps, and after a study session what you worked on."
+            : "Nothing written yet. Once a day you'll be asked what you did instead of your blocked apps."
     }
 }
 

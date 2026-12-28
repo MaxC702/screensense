@@ -1,7 +1,10 @@
 import SwiftUI
+import UIKit
+import UserNotifications
 
 @main
 struct ScreenSenseApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -17,5 +20,18 @@ struct ScreenSenseApp: App {
                     if phase == .active { model.refresh() }
                 }
         }
+    }
+}
+
+/// Only here to set the notification delegate before launch finishes. iOS
+/// hands over the tap that launched the app at that point, and a delegate set
+/// later, from the SwiftUI side, misses it.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        return true
     }
 }

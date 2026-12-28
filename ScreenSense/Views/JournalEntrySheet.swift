@@ -7,6 +7,8 @@ struct JournalEntrySheet: View {
         /// Asked when a session ends. Has to be saved or skipped, so it can't
         /// be swiped away and asked again later by accident.
         case finished(FinishedSession)
+        /// The end-of-day question. Saved or skipped, like `.finished`.
+        case daily
         case new
         case edit(JournalEntry)
     }
@@ -28,6 +30,8 @@ struct JournalEntrySheet: View {
             _entry = State(initialValue: JournalEntry(
                 date: session.endedAt, minutes: session.minutes, endedEarly: session.endedEarly
             ))
+        case .daily:
+            _entry = State(initialValue: JournalEntry(date: .now, minutes: 0, kind: .daily))
         case .new:
             _entry = State(initialValue: JournalEntry(date: .now, minutes: 0))
         case .edit(let existing):
@@ -42,6 +46,19 @@ struct JournalEntrySheet: View {
         return false
     }
 
+    private var isDaily: Bool {
+        if case .daily = mode { return true }
+        return false
+    }
+
+    /// Asked by the app rather than opened by you: has to be saved or skipped.
+    private var mustAnswer: Bool { isFinished || isDaily }
+
+    private var title: String {
+        if isEditing { return "Edit entry" }
+        return isDaily ? DailyQuestion.question : wording.entryQuestion
+    }
+
     private var isEditing: Bool {
         if case .edit = mode { return true }
         return false
@@ -51,7 +68,7 @@ struct JournalEntrySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ScreenTitle(isEditing ? "Edit entry" : wording.entryQuestion)
+                    ScreenTitle(title)
                     if let meta {
                         Text(meta)
                             .font(.system(size: 15))
@@ -60,7 +77,7 @@ struct JournalEntrySheet: View {
                             .padding(.bottom, 24)
                     }
 
-                    if wording.isStudent || !entry.subject.isEmpty {
+                    if (wording.isStudent && !entry.isDaily) || !entry.subject.isEmpty {
                         subjectField
                     }
                     textField
@@ -74,7 +91,7 @@ struct JournalEntrySheet: View {
             .background(Theme.background.ignoresSafeArea())
             .pushedScreen(wording.logName)
             .toolbar {
-                if !isFinished {
+                if !mustAnswer {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }.foregroundColor(Theme.muted)
                     }
@@ -83,7 +100,7 @@ struct JournalEntrySheet: View {
         }
         .foregroundColor(Theme.foreground)
         .tint(Theme.muted)
-        .interactiveDismissDisabled(isFinished)
+        .interactiveDismissDisabled(mustAnswer)
         .onAppear {
             if !isEditing { focused = wording.isStudent && entry.subject.isEmpty ? .subject : .text }
         }
@@ -91,6 +108,7 @@ struct JournalEntrySheet: View {
 
     /// "25 min · ended 4:30 PM", or the date alone for an entry added by hand.
     private var meta: String? {
+        if isDaily { return entry.date.formatted(.dateTime.weekday(.wide).month().day()) }
         let time = entry.date.formatted(date: .omitted, time: .shortened)
         guard entry.minutes > 0 else {
             return isEditing ? entry.date.formatted(date: .abbreviated, time: .shortened) : nil
@@ -149,11 +167,11 @@ struct JournalEntrySheet: View {
 
     private var textField: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(wording.isStudent ? "What you did" : "Notes")
+            SectionLabel(wording.isStudent || entry.isDaily ? "What you did" : "Notes")
             underlined(
-                TextField("", text: $entry.text, prompt: Text(wording.entryPlaceholder).foregroundColor(Theme.faint), axis: .vertical)
+                TextField("", text: $entry.text, prompt: Text(entry.isDaily ? DailyQuestion.placeholder : wording.entryPlaceholder).foregroundColor(Theme.faint), axis: .vertical)
                     .font(.system(size: 17))
-                    .lineLimit(3...12)
+                    .lineLimit(1...12)
                     .focused($focused, equals: .text),
                 active: focused == .text
             )
@@ -175,14 +193,17 @@ struct JournalEntrySheet: View {
             Button("Save") {
                 model.saveEntry(entry)
                 if isFinished { model.dismissFinishedSession() }
+                if mustAnswer { model.showSavedBanner() }
+                if isDaily { model.finishDailyQuestion() }
                 dismiss()
             }
             .buttonStyle(PillButtonStyle())
             .disabled(entry.isEmpty)
 
-            if isFinished {
+            if mustAnswer {
                 Button("Skip") {
-                    model.dismissFinishedSession()
+                    if isFinished { model.dismissFinishedSession() }
+                    if isDaily { model.finishDailyQuestion() }
                     dismiss()
                 }
                 .buttonStyle(PillButtonStyle(kind: .secondary))

@@ -13,6 +13,15 @@ struct JournalEntry: Codable, Identifiable, Equatable {
     var subject: String = ""
     var text: String = ""
     var endedEarly = false
+    /// `.daily` for an answer to the end-of-day question. `nil` for every
+    /// other entry, including ones written before this existed.
+    var kind: Kind?
+
+    enum Kind: String, Codable {
+        case daily
+    }
+
+    var isDaily: Bool { kind == .daily }
 
     var isEmpty: Bool {
         subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

@@ -15,27 +15,30 @@ struct RootView: View {
         case journal
     }
 
-    /// Only cleared by Save or Skip in the sheet, never by the binding, so a
-    /// finished session is dropped by nothing but an answer.
-    private var finishedSession: Binding<FinishedSession?> {
-        Binding(get: { model.finishedSession }, set: { _ in })
+    /// What the app is asking about, if anything. A finished session comes
+    /// first, then the end-of-day question.
+    private enum Prompt: Identifiable {
+        case finished(FinishedSession)
+        case daily
+
+        var id: String {
+            switch self {
+            case .finished(let session): return "finished-\(session.endedAt.timeIntervalSince1970)"
+            case .daily: return "daily"
+            }
+        }
     }
 
-    init() {
-        // The tab bar has no SwiftUI handle for its unselected colour or its
-        // top rule, so it is set once here, before the first one is drawn.
-        let appearance = UITabBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.backgroundEffect = UIBlurEffect(style: .systemChromeMaterialDark)
-        appearance.backgroundColor = UIColor(Theme.background).withAlphaComponent(0.9)
-        appearance.shadowColor = UIColor(Theme.hairline)
-        let item = appearance.stackedLayoutAppearance
-        item.normal.iconColor = UIColor(Theme.faint)
-        item.normal.titleTextAttributes = [.foregroundColor: UIColor(Theme.faint)]
-        item.selected.iconColor = UIColor(Theme.foreground)
-        item.selected.titleTextAttributes = [.foregroundColor: UIColor(Theme.foreground)]
-        UITabBar.appearance().standardAppearance = appearance
-        UITabBar.appearance().scrollEdgeAppearance = appearance
+    /// Only cleared by Save or Skip in the sheet, never by the binding, so a
+    /// question is dropped by nothing but an answer.
+    private var prompt: Binding<Prompt?> {
+        Binding(
+            get: {
+                if let session = model.finishedSession { return .finished(session) }
+                return model.isAskingDailyQuestion ? .daily : nil
+            },
+            set: { _ in }
+        )
     }
 
     var body: some View {
@@ -48,25 +51,53 @@ struct RootView: View {
                 }
                 .transition(.opacity)
             } else if model.isAuthorized {
-                TabView(selection: $tab) {
-                    HomeView(onShowStreak: { tab = .streak })
-                        .tabItem { Label("Breaks", systemImage: "hourglass") }
-                        .tag(Tab.breaks)
+                // One navigation stack around all three screens, so whatever
+                // Breaks opens (Settings and the rest) covers the whole screen,
+                // tab bar included. Swiping between tabs then never competes
+                // with the sliders in Settings or with swiping back.
+                NavigationStack {
+                    VStack(spacing: 0) {
+                        TabView(selection: $tab) {
+                            HomeView(onShowStreak: { withAnimation { tab = .streak } })
+                                .tag(Tab.breaks)
+                            StreakView()
+                                .tag(Tab.streak)
+                            JournalView()
+                                .tag(Tab.journal)
+                        }
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .background(Theme.background.ignoresSafeArea())
 
-                    StreakView()
-                        .tabItem { Label("Streak", systemImage: "flame") }
-                        .tag(Tab.streak)
-
-                    JournalView()
-                        .tabItem { Label(model.wording.tabName, systemImage: model.wording.tabSymbol) }
-                        .tag(Tab.journal)
+                        TabBar(tab: $tab, journalTitle: model.wording.tabName, journalSymbol: model.wording.tabSymbol)
+                    }
+                    // Never shown; it is what the back button on Settings says.
+                    .navigationTitle("Home")
+                    .toolbar(.hidden, for: .navigationBar)
                 }
+                .tint(Theme.muted)
                 // Asked wherever the app happens to be, as soon as it is open
                 // after a session ends — including one that ended while it was
                 // closed.
-                .sheet(item: finishedSession) { session in
-                    JournalEntrySheet(mode: .finished(session)).environmentObject(model)
+                .sheet(item: prompt) { prompt in
+                    switch prompt {
+                    case .finished(let session):
+                        JournalEntrySheet(mode: .finished(session)).environmentObject(model)
+                    case .daily:
+                        JournalEntrySheet(mode: .daily).environmentObject(model)
+                    }
                 }
+                .overlay(alignment: .top) {
+                    if model.savedBanner != nil {
+                        SavedBanner(text: "Saved to \(model.wording.logName)") {
+                            model.hideSavedBanner()
+                            tab = .journal
+                        } onDismiss: {
+                            model.hideSavedBanner()
+                        }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.savedBanner)
             } else {
                 PermissionView()
             }
@@ -611,5 +642,91 @@ struct HeroRing<Content: View>: View {
         .padding(1.5)
         .frame(width: size, height: size)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The banner that drops down after an entry is saved from a question the app
+/// asked. Tapping it opens the journal or log; swiping it up hides it.
+private struct SavedBanner: View {
+    let text: String
+    let onTap: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 18))
+                    .foregroundColor(Theme.ok)
+                Text(text)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Theme.foreground)
+                Spacer(minLength: 8)
+                Text("View")
+                    .font(.system(size: 14))
+                    .foregroundColor(Theme.muted)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Theme.faint)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            .background(Theme.raised, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .gesture(DragGesture(minimumDistance: 10).onEnded { value in
+            if value.translation.height < -10 { onDismiss() }
+        })
+        .accessibilityHint("Opens the list of entries")
+    }
+}
+
+/// The bar along the bottom. Drawn here rather than by the system, because the
+/// three screens sit in a swipeable pager and the system tab bar only comes
+/// with screens that cannot be swiped between.
+private struct TabBar: View {
+    @Binding var tab: RootView.Tab
+    let journalTitle: String
+    let journalSymbol: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            item(.breaks, "Breaks", "hourglass")
+            item(.streak, "Streak", "flame")
+            item(.journal, journalTitle, journalSymbol)
+        }
+        .padding(.top, 8)
+        .background(
+            Theme.background.opacity(0.9)
+                .background(.ultraThinMaterial)
+                .ignoresSafeArea(edges: .bottom)
+        )
+        .overlay(alignment: .top) { Rule() }
+    }
+
+    private func item(_ value: RootView.Tab, _ title: String, _ symbol: String) -> some View {
+        let selected = tab == value
+        return Button {
+            withAnimation(.easeInOut(duration: 0.25)) { tab = value }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20))
+                    .frame(height: 24)
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundColor(selected ? Theme.foreground : Theme.faint)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }

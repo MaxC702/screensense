@@ -7,6 +7,7 @@ import SwiftUI
 /// Times are `HH:mm:ss` because the question being asked here is always "did this
 /// happen when it was supposed to".
 struct DiagnosticsView: View {
+    @EnvironmentObject private var model: AppModel
     @State private var entries: [BreakLog.Entry] = []
     @AppStorage(OnboardingKeys.completed) private var onboarded = true
 
@@ -14,6 +15,14 @@ struct DiagnosticsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle("Diagnostics")
+
+                // Clears today's answer and sends the real notification in 10
+                // seconds, to test the whole path from the notification.
+                Button("Send end-of-day notification in 10 s") {
+                    Task { await DailyQuestion.sendTest() }
+                }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .padding(.bottom, 24)
 
                 if entries.isEmpty {
                     Text("Nothing logged yet. Start a break and come back.")

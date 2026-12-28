@@ -93,6 +93,14 @@ struct StreakView: View {
                     .foregroundColor(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
+
+                if let next = model.fewerBreaksForNextLevel {
+                    Text("With \(next.breaks) fewer break\(next.breaks == 1 ? "" : "s") a day, you reach \(next.level.name).")
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                }
             }
 
             if model.isRelighting {
