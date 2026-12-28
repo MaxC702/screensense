@@ -171,7 +171,7 @@ struct JournalEntrySheet: View {
             underlined(
                 TextField("", text: $entry.text, prompt: Text(entry.isDaily ? DailyQuestion.placeholder : wording.entryPlaceholder).foregroundColor(Theme.faint), axis: .vertical)
                     .font(.system(size: 17))
-                    .lineLimit(3...12)
+                    .lineLimit(1...12)
                     .focused($focused, equals: .text),
                 active: focused == .text
             )
@@ -193,6 +193,7 @@ struct JournalEntrySheet: View {
             Button("Save") {
                 model.saveEntry(entry)
                 if isFinished { model.dismissFinishedSession() }
+                if mustAnswer { model.showSavedBanner() }
                 if isDaily { model.finishDailyQuestion() }
                 dismiss()
             }

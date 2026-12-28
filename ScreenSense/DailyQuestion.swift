@@ -84,6 +84,24 @@ enum DailyQuestion {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }
 
+    /// For Diagnostics: forgets today's answer and sends the notification
+    /// in 10 seconds.
+    static func sendTest() async {
+        doneOn = nil
+        await requestPermissionIfNeeded()
+        let content = UNMutableNotificationContent()
+        content.title = question
+        content.body = "Write it in ScreenSense."
+        content.sound = .default
+        content.categoryIdentifier = notificationCategory
+        let request = UNNotificationRequest(
+            identifier: idPrefix + "test",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
+        )
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
     /// Replaces every booked notification with the next two weeks', leaving out
     /// today if it is already answered or its time has gone.
     static func reschedule(now: Date = .now, calendar: Calendar = .current) async {
@@ -122,15 +140,25 @@ enum DailyQuestion {
 final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationRouter()
 
-    /// Set by the app model.
-    var onDailyQuestion: (@MainActor () -> Void)?
+    /// Set by the app model. A tap that arrives before it is set, which is
+    /// what happens when the tap is what launched the app, is held until then.
+    var onDailyQuestion: (@MainActor () -> Void)? {
+        didSet {
+            guard tappedBeforeReady, let onDailyQuestion else { return }
+            tappedBeforeReady = false
+            Task { @MainActor in onDailyQuestion() }
+        }
+    }
+    private var tappedBeforeReady = false
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
         guard response.notification.request.content.categoryIdentifier == DailyQuestion.notificationCategory else { return }
-        await MainActor.run { onDailyQuestion?() }
+        await MainActor.run {
+            if let onDailyQuestion { onDailyQuestion() } else { tappedBeforeReady = true }
+        }
     }
 
     func userNotificationCenter(

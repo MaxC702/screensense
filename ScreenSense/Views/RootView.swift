@@ -92,6 +92,18 @@ struct RootView: View {
                         JournalEntrySheet(mode: .daily).environmentObject(model)
                     }
                 }
+                .overlay(alignment: .top) {
+                    if model.savedBanner != nil {
+                        SavedBanner(text: "Saved to \(model.wording.logName)") {
+                            model.hideSavedBanner()
+                            tab = .journal
+                        } onDismiss: {
+                            model.hideSavedBanner()
+                        }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.savedBanner)
             } else {
                 PermissionView()
             }
@@ -636,5 +648,46 @@ struct HeroRing<Content: View>: View {
         .padding(1.5)
         .frame(width: size, height: size)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The banner that drops down after an entry is saved from a question the app
+/// asked. Tapping it opens the journal or log; swiping it up hides it.
+private struct SavedBanner: View {
+    let text: String
+    let onTap: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 18))
+                    .foregroundColor(Theme.ok)
+                Text(text)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(Theme.foreground)
+                Spacer(minLength: 8)
+                Text("View")
+                    .font(.system(size: 14))
+                    .foregroundColor(Theme.muted)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Theme.faint)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            .background(Theme.raised, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .gesture(DragGesture(minimumDistance: 10).onEnded { value in
+            if value.translation.height < -10 { onDismiss() }
+        })
+        .accessibilityHint("Opens the list of entries")
     }
 }

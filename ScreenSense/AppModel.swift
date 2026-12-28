@@ -26,6 +26,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var finishedSession: FinishedSession?
     /// True while the end-of-day question is on screen, or due to be.
     @Published private(set) var isAskingDailyQuestion = false
+    /// Set for a few seconds after a prompted entry is saved, to show the
+    /// "Saved" banner at the top of the screen.
+    @Published private(set) var savedBanner: UUID?
     /// The settings for that question, mirrored here so Settings redraws.
     @Published private(set) var dailyQuestionOn = DailyQuestion.isEnabled
     @Published private(set) var dailyQuestionMinute = DailyQuestion.minuteOfDay
@@ -45,7 +48,6 @@ final class AppModel: ObservableObject {
         journal = JournalStore.loadEntries()
         finishedSession = JournalStore.loadPending()
 
-        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         NotificationRouter.shared.onDailyQuestion = { [weak self] in self?.askDailyQuestion() }
     }
 
@@ -107,8 +109,21 @@ final class AppModel: ObservableObject {
     func dismissFinishedSession() {
         finishedSession = nil
         JournalStore.clearPending()
-        if !answeredToday, DailyQuestion.isDue() { isAskingDailyQuestion = true }
+        if DailyQuestion.isDue() { isAskingDailyQuestion = true }
     }
+
+    /// Shows the banner, and hides it again after a few seconds unless a
+    /// newer one has replaced it.
+    func showSavedBanner() {
+        let id = UUID()
+        savedBanner = id
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            if self?.savedBanner == id { self?.savedBanner = nil }
+        }
+    }
+
+    func hideSavedBanner() { savedBanner = nil }
 
     // MARK: - End-of-day question
 
@@ -141,11 +156,6 @@ final class AppModel: ObservableObject {
         DailyQuestion.minuteOfDay = minuteOfDay
         dailyQuestionMinute = DailyQuestion.minuteOfDay
         Task { await DailyQuestion.reschedule() }
-    }
-
-    /// Whether an entry from the end-of-day question exists for today.
-    var answeredToday: Bool {
-        journal.contains { $0.isDaily && Calendar.current.isDateInToday($0.date) }
     }
 
     /// Classes already used, most recent first, for one-tap picking.
@@ -520,7 +530,7 @@ final class AppModel: ObservableObject {
         now = .now
         // A finished session is asked about first; the end-of-day question
         // waits until that sheet is gone.
-        if finishedSession == nil, !answeredToday, DailyQuestion.isDue(now: now) {
+        if finishedSession == nil, DailyQuestion.isDue(now: now) {
             isAskingDailyQuestion = true
         }
         if UserDefaults.standard.bool(forKey: OnboardingKeys.completed) {
