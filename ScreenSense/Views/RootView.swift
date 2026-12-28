@@ -15,10 +15,30 @@ struct RootView: View {
         case journal
     }
 
+    /// What the app is asking about, if anything. A finished session comes
+    /// first, then the end-of-day question.
+    private enum Prompt: Identifiable {
+        case finished(FinishedSession)
+        case daily
+
+        var id: String {
+            switch self {
+            case .finished(let session): return "finished-\(session.endedAt.timeIntervalSince1970)"
+            case .daily: return "daily"
+            }
+        }
+    }
+
     /// Only cleared by Save or Skip in the sheet, never by the binding, so a
-    /// finished session is dropped by nothing but an answer.
-    private var finishedSession: Binding<FinishedSession?> {
-        Binding(get: { model.finishedSession }, set: { _ in })
+    /// question is dropped by nothing but an answer.
+    private var prompt: Binding<Prompt?> {
+        Binding(
+            get: {
+                if let session = model.finishedSession { return .finished(session) }
+                return model.isAskingDailyQuestion ? .daily : nil
+            },
+            set: { _ in }
+        )
     }
 
     init() {
@@ -64,8 +84,13 @@ struct RootView: View {
                 // Asked wherever the app happens to be, as soon as it is open
                 // after a session ends — including one that ended while it was
                 // closed.
-                .sheet(item: finishedSession) { session in
-                    JournalEntrySheet(mode: .finished(session)).environmentObject(model)
+                .sheet(item: prompt) { prompt in
+                    switch prompt {
+                    case .finished(let session):
+                        JournalEntrySheet(mode: .finished(session)).environmentObject(model)
+                    case .daily:
+                        JournalEntrySheet(mode: .daily).environmentObject(model)
+                    }
                 }
             } else {
                 PermissionView()

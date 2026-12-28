@@ -28,6 +28,8 @@ struct SettingsView: View {
     /// to be reachable too.
     @State private var isEditingBaseline = false
 
+    @State private var notificationsDenied = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -52,6 +54,9 @@ struct SettingsView: View {
                     roleRow
                     reasonsRow
                 }
+
+                SectionLabel(model.wording.logName).padding(.top, 40)
+                RuledList { dailyQuestionRow }
 
                 #if DEBUG
                 SectionLabel("Support").padding(.top, 40)
@@ -424,6 +429,44 @@ struct SettingsView: View {
             .ruledRow()
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - End-of-day question
+
+    private var dailyQuestionRow: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: Binding(
+                get: { model.dailyQuestionOn },
+                set: { model.setDailyQuestion(on: $0) }
+            )) {
+                rowTitle("End-of-day question", "Asks what you did today instead of your blocked apps")
+            }
+            .toggleStyle(InkToggleStyle())
+
+            if model.dailyQuestionOn {
+                DatePicker(
+                    "Time",
+                    selection: Binding(
+                        get: {
+                            Calendar.current.date(byAdding: .minute, value: model.dailyQuestionMinute, to: Calendar.current.startOfDay(for: .now)) ?? .now
+                        },
+                        set: { date in
+                            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                            model.setDailyQuestion(minuteOfDay: (parts.hour ?? 21) * 60 + (parts.minute ?? 0))
+                        }
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+                .font(.system(size: 15))
+                .foregroundColor(Theme.muted)
+
+                if notificationsDenied {
+                    note("Notifications are off for ScreenSense, so the question only appears when you open the app. You can turn them on in the iPhone Settings app.")
+                }
+            }
+        }
+        .ruledRow()
+        .task { notificationsDenied = await DailyQuestion.notificationsDenied() }
     }
 
     // MARK: - Pieces

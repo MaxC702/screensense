@@ -32,6 +32,22 @@ struct UserProfile: Codable, Equatable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// Each picked reason as the block screen prints it, in the order picked.
+    /// `.other` shows what was typed, and is left out if nothing was.
+    var reasonLines: [String] {
+        reasons.compactMap { reason in
+            reason == .other ? typedReason : reason.title
+        }
+    }
+
+    /// The reason to show on the block screen. With more than one picked, each
+    /// break used moves to the next, so the same line is not shown every time.
+    func reasonLine(forBreaksUsed used: Int) -> String? {
+        let lines = reasonLines
+        guard !lines.isEmpty else { return nil }
+        return lines[max(0, used) % lines.count]
+    }
+
     /// Field by field, and tolerant of ids this build does not know, so a
     /// profile written by a newer or older build never fails to decode and
     /// silently comes back empty.

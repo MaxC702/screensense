@@ -84,7 +84,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         // hand is wrong (they can go right now), and saying it to someone out of
         // breaks is a false promise (nothing changes until midnight).
         let title: String
-        let subtitle: String
+        var subtitle: String
         // Optional: with the budget spent there is nothing to offer, and a button
         // is a control. Leaving one there — even an inert one — invites a tap and
         // then refuses it. Only "Close" remains.
@@ -132,6 +132,13 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             title = "You blocked this"
             subtitle = "\(remaining) of \(settings.breaksPerDay) breaks left today."
             primaryLabel = "Take \(Self.article(for: minutes)) \(minutes)-minute break"
+        }
+
+        // The reasons picked in onboarding, shown where the choice is made. Not
+        // during a session, where no break can be taken and the screen is only
+        // saying when it ends.
+        if !studying, let reason = BreakStore.loadProfile().reasonLine(forBreaksUsed: state.breaksUsed) {
+            subtitle = "Your reason: \(reason)\n\n\(subtitle)"
         }
 
         // Recorded so Diagnostics can tell the two failure modes apart: a stale

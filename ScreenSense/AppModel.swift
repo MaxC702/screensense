@@ -2,6 +2,7 @@ import Combine
 import FamilyControls
 import Foundation
 import SwiftUI
+import UserNotifications
 
 /// View-facing state for the container app.
 ///
@@ -23,6 +24,11 @@ final class AppModel: ObservableObject {
     /// A session that ended and has not been written up or skipped. The app
     /// asks about it as soon as it is on screen.
     @Published private(set) var finishedSession: FinishedSession?
+    /// True while the end-of-day question is on screen, or due to be.
+    @Published private(set) var isAskingDailyQuestion = false
+    /// The settings for that question, mirrored here so Settings redraws.
+    @Published private(set) var dailyQuestionOn = DailyQuestion.isEnabled
+    @Published private(set) var dailyQuestionMinute = DailyQuestion.minuteOfDay
 
     /// Drives the countdown label. Republished every second only while a break
     /// is actually running.
@@ -38,6 +44,9 @@ final class AppModel: ObservableObject {
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
         journal = JournalStore.loadEntries()
         finishedSession = JournalStore.loadPending()
+
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        NotificationRouter.shared.onDailyQuestion = { [weak self] in self?.askDailyQuestion() }
     }
 
     /// The first onboarding build kept its answers in the app's own defaults,
@@ -98,6 +107,45 @@ final class AppModel: ObservableObject {
     func dismissFinishedSession() {
         finishedSession = nil
         JournalStore.clearPending()
+        if !answeredToday, DailyQuestion.isDue() { isAskingDailyQuestion = true }
+    }
+
+    // MARK: - End-of-day question
+
+    /// Opened from the notification. Asked even if today was already
+    /// answered, because tapping it is asking to write.
+    func askDailyQuestion() {
+        guard finishedSession == nil else { return }
+        isAskingDailyQuestion = true
+    }
+
+    /// Saved or skipped: not asked again today, and today's notification, if
+    /// it has not gone off yet, is taken back.
+    func finishDailyQuestion() {
+        isAskingDailyQuestion = false
+        DailyQuestion.doneOn = .now
+        Task { await DailyQuestion.reschedule() }
+    }
+
+    func setDailyQuestion(on: Bool) {
+        DailyQuestion.isEnabled = on
+        dailyQuestionOn = on
+        if !on { isAskingDailyQuestion = false }
+        Task {
+            await DailyQuestion.requestPermissionIfNeeded()
+            await DailyQuestion.reschedule()
+        }
+    }
+
+    func setDailyQuestion(minuteOfDay: Int) {
+        DailyQuestion.minuteOfDay = minuteOfDay
+        dailyQuestionMinute = DailyQuestion.minuteOfDay
+        Task { await DailyQuestion.reschedule() }
+    }
+
+    /// Whether an entry from the end-of-day question exists for today.
+    var answeredToday: Bool {
+        journal.contains { $0.isDaily && Calendar.current.isDateInToday($0.date) }
     }
 
     /// Classes already used, most recent first, for one-tap picking.
@@ -470,6 +518,17 @@ final class AppModel: ObservableObject {
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
         finishedSession = JournalStore.loadPending()
         now = .now
+        // A finished session is asked about first; the end-of-day question
+        // waits until that sheet is gone.
+        if finishedSession == nil, !answeredToday, DailyQuestion.isDue(now: now) {
+            isAskingDailyQuestion = true
+        }
+        if UserDefaults.standard.bool(forKey: OnboardingKeys.completed) {
+            Task {
+                await DailyQuestion.requestPermissionIfNeeded()
+                await DailyQuestion.reschedule()
+            }
+        }
         updateTicker()
     }
 
