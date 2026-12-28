@@ -8,6 +8,8 @@ struct JournalView: View {
 
     @State private var editing: JournalEntry?
     @State private var isWriting = false
+    /// Which folders are open. Today starts open.
+    @State private var openFolders: Set<String> = ["today"]
 
     private var wording: SessionWording { model.wording }
 
@@ -85,23 +87,112 @@ struct JournalView: View {
 
     // MARK: - Entries
 
-    /// Grouped by day, newest day first.
-    private var days: [(day: Date, entries: [JournalEntry])] {
-        Dictionary(grouping: model.journal) { Calendar.current.startOfDay(for: $0.date) }
-            .map { (day: $0.key, entries: $0.value.sorted { $0.date > $1.date }) }
-            .sorted { $0.day > $1.day }
+    /// One of the time ranges the entries are filed under. Each entry is in
+    /// exactly one: "This week" means earlier this week, not counting today,
+    /// and so on down to the years before this one.
+    private struct Folder: Identifiable {
+        let id: String
+        let title: String
+        let entries: [JournalEntry]
+
+        /// Grouped by day, newest day first.
+        var days: [(day: Date, entries: [JournalEntry])] {
+            Dictionary(grouping: entries) { Calendar.current.startOfDay(for: $0.date) }
+                .map { (day: $0.key, entries: $0.value.sorted { $0.date > $1.date }) }
+                .sorted { $0.day > $1.day }
+        }
+    }
+
+    private var folders: [Folder] {
+        let calendar = Calendar.current
+        let now = Date.now
+        let startOfToday = calendar.startOfDay(for: now)
+        let startOfWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? startOfToday
+        let startOfMonth = calendar.dateInterval(of: .month, for: now)?.start ?? startOfToday
+        let startOfYear = calendar.dateInterval(of: .year, for: now)?.start ?? startOfToday
+
+        var today: [JournalEntry] = []
+        var week: [JournalEntry] = []
+        var month: [JournalEntry] = []
+        var year: [JournalEntry] = []
+        var past: [Int: [JournalEntry]] = [:]
+
+        for entry in model.journal {
+            if entry.date >= startOfToday {
+                today.append(entry)
+            } else if entry.date >= startOfWeek {
+                week.append(entry)
+            } else if entry.date >= startOfMonth {
+                month.append(entry)
+            } else if entry.date >= startOfYear {
+                year.append(entry)
+            } else {
+                past[calendar.component(.year, from: entry.date), default: []].append(entry)
+            }
+        }
+
+        var result = [
+            Folder(id: "today", title: "Today", entries: today),
+            Folder(id: "week", title: "This week", entries: week),
+            Folder(id: "month", title: "This month", entries: month),
+            Folder(id: "year", title: "This year", entries: year),
+        ]
+        for key in past.keys.sorted(by: >) {
+            result.append(Folder(id: "year-\(key)", title: String(key), entries: past[key] ?? []))
+        }
+        return result.filter { !$0.entries.isEmpty }
     }
 
     private var entriesSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(days, id: \.day) { group in
-                SectionLabel(Self.dayTitle(group.day))
-                RuledList {
-                    ForEach(group.entries) { entry in
-                        entryRow(entry)
+        RuledList {
+            ForEach(folders) { folder in
+                folderView(folder)
+            }
+        }
+    }
+
+    private func folderView(_ folder: Folder) -> some View {
+        let isOpen = openFolders.contains(folder.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if isOpen { openFolders.remove(folder.id) } else { openFolders.insert(folder.id) }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Text(folder.title)
+                        .font(.system(size: 17, weight: .medium))
+                    Spacer()
+                    Text("\(folder.entries.count) entr\(folder.entries.count == 1 ? "y" : "ies")")
+                        .font(.system(size: 14).monospacedDigit())
+                        .foregroundColor(Theme.muted)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(Theme.faint)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+                .ruledRow()
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? "Open" : "Closed")
+
+            if isOpen {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(folder.days, id: \.day) { group in
+                        // Inside Today the heading would only say "Today" again.
+                        if folder.id != "today" { SectionLabel(Self.dayTitle(group.day)) }
+                        RuledList {
+                            ForEach(group.entries) { entry in
+                                entryRow(entry)
+                            }
+                        }
+                        .padding(.bottom, 20)
                     }
                 }
-                .padding(.bottom, 28)
+                .padding(.top, 20)
+                .padding(.leading, 12)
+                .overlay(alignment: .bottom) { Rule() }
             }
         }
     }
