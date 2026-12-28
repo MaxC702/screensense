@@ -12,37 +12,30 @@ struct HomeView: View {
     @State private var isPickingCustomStudy = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    if PreviewEnvironment.isSimulator { simulatorBanner }
-                    if needsSetup { setupRow }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                if PreviewEnvironment.isSimulator { simulatorBanner }
+                if needsSetup { setupRow }
 
-                    // A running session takes the breaks' place rather than
-                    // sitting above them: there is nothing to do with a break
-                    // until it ends, and a section offering one would be a lie.
-                    if model.isStudying {
-                        studyHero
-                    } else {
-                        breaksHero
-                        if !model.isOnBreak { budgetRows }
-                        studySection
-                    }
-
-                    footnote
-                    buildStamp
+                // A running session takes the breaks' place rather than
+                // sitting above them: there is nothing to do with a break
+                // until it ends, and a section offering one would be a lie.
+                if model.isStudying {
+                    studyHero
+                } else {
+                    breaksHero
+                    if !model.isOnBreak { budgetRows }
+                    studySection
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 32)
+
+                footnote
+                buildStamp
             }
-            .background(Theme.background.ignoresSafeArea())
-            // Never shown; it is what the back button on Settings says.
-            .navigationTitle("Home")
-            // Hidden only for this screen; SettingsView brings its own bar back.
-            .toolbar(.hidden, for: .navigationBar)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 32)
         }
-        .tint(Theme.muted)
+        .background(Theme.background.ignoresSafeArea())
     }
 
     // MARK: - Header

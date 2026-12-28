@@ -41,23 +41,6 @@ struct RootView: View {
         )
     }
 
-    init() {
-        // The tab bar has no SwiftUI handle for its unselected colour or its
-        // top rule, so it is set once here, before the first one is drawn.
-        let appearance = UITabBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.backgroundEffect = UIBlurEffect(style: .systemChromeMaterialDark)
-        appearance.backgroundColor = UIColor(Theme.background).withAlphaComponent(0.9)
-        appearance.shadowColor = UIColor(Theme.hairline)
-        let item = appearance.stackedLayoutAppearance
-        item.normal.iconColor = UIColor(Theme.faint)
-        item.normal.titleTextAttributes = [.foregroundColor: UIColor(Theme.faint)]
-        item.selected.iconColor = UIColor(Theme.foreground)
-        item.selected.titleTextAttributes = [.foregroundColor: UIColor(Theme.foreground)]
-        UITabBar.appearance().standardAppearance = appearance
-        UITabBar.appearance().scrollEdgeAppearance = appearance
-    }
-
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -68,19 +51,30 @@ struct RootView: View {
                 }
                 .transition(.opacity)
             } else if model.isAuthorized {
-                TabView(selection: $tab) {
-                    HomeView(onShowStreak: { tab = .streak })
-                        .tabItem { Label("Breaks", systemImage: "hourglass") }
-                        .tag(Tab.breaks)
+                // One navigation stack around all three screens, so whatever
+                // Breaks opens (Settings and the rest) covers the whole screen,
+                // tab bar included. Swiping between tabs then never competes
+                // with the sliders in Settings or with swiping back.
+                NavigationStack {
+                    VStack(spacing: 0) {
+                        TabView(selection: $tab) {
+                            HomeView(onShowStreak: { withAnimation { tab = .streak } })
+                                .tag(Tab.breaks)
+                            StreakView()
+                                .tag(Tab.streak)
+                            JournalView()
+                                .tag(Tab.journal)
+                        }
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                        .background(Theme.background.ignoresSafeArea())
 
-                    StreakView()
-                        .tabItem { Label("Streak", systemImage: "flame") }
-                        .tag(Tab.streak)
-
-                    JournalView()
-                        .tabItem { Label(model.wording.tabName, systemImage: model.wording.tabSymbol) }
-                        .tag(Tab.journal)
+                        TabBar(tab: $tab, journalTitle: model.wording.tabName, journalSymbol: model.wording.tabSymbol)
+                    }
+                    // Never shown; it is what the back button on Settings says.
+                    .navigationTitle("Home")
+                    .toolbar(.hidden, for: .navigationBar)
                 }
+                .tint(Theme.muted)
                 // Asked wherever the app happens to be, as soon as it is open
                 // after a session ends — including one that ended while it was
                 // closed.
@@ -689,5 +683,50 @@ private struct SavedBanner: View {
             if value.translation.height < -10 { onDismiss() }
         })
         .accessibilityHint("Opens the list of entries")
+    }
+}
+
+/// The bar along the bottom. Drawn here rather than by the system, because the
+/// three screens sit in a swipeable pager and the system tab bar only comes
+/// with screens that cannot be swiped between.
+private struct TabBar: View {
+    @Binding var tab: RootView.Tab
+    let journalTitle: String
+    let journalSymbol: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            item(.breaks, "Breaks", "hourglass")
+            item(.streak, "Streak", "flame")
+            item(.journal, journalTitle, journalSymbol)
+        }
+        .padding(.top, 8)
+        .background(
+            Theme.background.opacity(0.9)
+                .background(.ultraThinMaterial)
+                .ignoresSafeArea(edges: .bottom)
+        )
+        .overlay(alignment: .top) { Rule() }
+    }
+
+    private func item(_ value: RootView.Tab, _ title: String, _ symbol: String) -> some View {
+        let selected = tab == value
+        return Button {
+            withAnimation(.easeInOut(duration: 0.25)) { tab = value }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20))
+                    .frame(height: 24)
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundColor(selected ? Theme.foreground : Theme.faint)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }
