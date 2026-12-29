@@ -15,7 +15,11 @@ itself rather than by a VPN profile or a DNS trick.
   <img src="docs/screenshots/settings.png" width="200" alt="Settings: blocked apps, the blocking switch, daily allowance, breaks per day and break length">
   <img src="docs/screenshots/streak.png" width="200" alt="Streak: 34 days at White heat, with the last 7 days charted by level">
 </p>
-<p align="center"><em>Breaks · a break running · settings · streak. Captured in the simulator with sample data.</em></p>
+<p align="center">
+  <img src="docs/screenshots/journal.png" width="200" alt="Journal: time studied this week, split by class, with today's entries below">
+  <img src="docs/screenshots/daily-question.png" width="200" alt="The end-of-day question: What did you do today instead of your blocked apps?">
+</p>
+<p align="center"><em>Breaks · a break running · settings · streak · journal · the end-of-day question. Captured in the simulator with sample data.</em></p>
 
 ## Why this exists
 
@@ -177,11 +181,31 @@ Try free if you want — it costs nothing and you'll know within half an hour. B
 Lowering breaks-per-day below what you've already spent today doesn't claw anything back;
 it takes effect from tomorrow, and the settings screen says so when that applies.
 
+### The journal
+
+Once a day, at a time you pick in Settings (9 PM by default), ScreenSense sends a
+notification asking what you did instead of your blocked apps. Tapping it opens the
+question. You can write an answer or skip it. If you miss the notification, the app asks
+the next time you open it that day.
+
+It also asks what you did after each study session or focus period, and you can add an entry
+yourself at any time.
+
+Entries are grouped into Today, This week, This month, This year and past years. The top
+of the page shows how much time you spent in sessions over the last 7 days. You can edit
+or delete any entry, and export all of them as text.
+
+If you told the app you're a student, this tab is called **Log** and the week is also split
+by class. For everyone else it's called **Journal**.
+
 ## Privacy
 
 ScreenSense never learns which apps you blocked. `FamilyControls` returns opaque,
 device-bound tokens — no bundle IDs, no names, nothing inspectable or loggable. All state
 lives in a local App Group container. There is no network code in this project.
+
+Journal entries are kept on your phone and in its backups. Deleting ScreenSense deletes
+them, so export them first if you want to keep them.
 
 ## Project layout
 
