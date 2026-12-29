@@ -208,6 +208,14 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The activities offered on the end-of-day question.
+    var dailyShortcuts: [DailyShortcut] {
+        DailyShortcut.suggested(
+            activities: profile.activities,
+            pastAnswers: journal.filter(\.isDaily).map(\.text)
+        )
+    }
+
     // MARK: - Derived
 
     var isAuthorized: Bool {
