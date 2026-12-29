@@ -15,7 +15,16 @@ final class AppModel: ObservableObject {
     @Published private(set) var state: BreakState
     @Published private(set) var settings: BreakSettings
     @Published private(set) var profile: UserProfile
-    @Published private(set) var authorizationStatus: AuthorizationStatus
+    @Published private(set) var authorizationStatus: AuthorizationStatus {
+        didSet { rememberApproval() }
+    }
+    /// True for the first few seconds after launch, if access was granted last
+    /// time. iOS can report "not determined" at launch before it reports the
+    /// real status, and showing the permission screen for that made it appear
+    /// for a moment on the way into the app.
+    @Published private var isWaitingForStatus = false
+    private var statusUpdates: AnyCancellable?
+    private static let wasApprovedKey = "authorization.wasApproved"
     @Published var selection: FamilyActivitySelection
     @Published var isPickerPresented = false
     @Published var errorMessage: String?
@@ -49,6 +58,37 @@ final class AppModel: ObservableObject {
         finishedSession = JournalStore.loadPending()
 
         NotificationRouter.shared.onDailyQuestion = { [weak self] in self?.askDailyQuestion() }
+        watchAuthorization()
+    }
+
+    private func watchAuthorization() {
+        let defaults = UserDefaults.standard
+        // Versions before this one did not save the approval. Finishing
+        // onboarding stands in for it.
+        let wasApproved = defaults.object(forKey: Self.wasApprovedKey) as? Bool
+            ?? defaults.bool(forKey: OnboardingKeys.completed)
+        if authorizationStatus != .approved, wasApproved {
+            isWaitingForStatus = true
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard let self else { return }
+                self.authorizationStatus = AuthorizationCenter.shared.authorizationStatus
+                self.isWaitingForStatus = false
+                self.rememberApproval()
+            }
+        }
+        statusUpdates = AuthorizationCenter.shared.$authorizationStatus
+            .receive(on: DispatchQueue.main)
+            .removeDuplicates()
+            .sink { [weak self] in self?.authorizationStatus = $0 }
+    }
+
+    /// Saves whether access is granted, for the next launch. A status that is
+    /// not "approved" is only saved once the wait after launch is over.
+    private func rememberApproval() {
+        let approved = authorizationStatus == .approved
+        guard approved || !isWaitingForStatus else { return }
+        UserDefaults.standard.set(approved, forKey: Self.wasApprovedKey)
     }
 
     /// The first onboarding build kept its answers in the app's own defaults,
@@ -171,7 +211,7 @@ final class AppModel: ObservableObject {
     // MARK: - Derived
 
     var isAuthorized: Bool {
-        authorizationStatus == .approved || PreviewEnvironment.isSimulator
+        authorizationStatus == .approved || isWaitingForStatus || PreviewEnvironment.isSimulator
     }
 
     var blockedCount: Int {

@@ -95,7 +95,9 @@ enum DailyQuestion {
         content.sound = .default
         content.categoryIdentifier = notificationCategory
         let request = UNNotificationRequest(
-            identifier: idPrefix + "test",
+            // Without `idPrefix`, so `reschedule`, which runs every time the app
+            // becomes active, does not cancel it before it is sent.
+            identifier: "test-daily-question",
             content: content,
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
         )
@@ -151,20 +153,34 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     }
     private var tappedBeforeReady = false
 
+    /// Written with completion handlers, not `async`. iOS requires the tap's
+    /// completion handler to be called on the main thread, and the `async`
+    /// version calls it from a background one, which crashed the app as the tap
+    /// was opening it.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        guard response.notification.request.content.categoryIdentifier == DailyQuestion.notificationCategory else { return }
-        await MainActor.run {
-            if let onDailyQuestion { onDailyQuestion() } else { tappedBeforeReady = true }
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let isDailyQuestion = response.notification.request.content.categoryIdentifier
+            == DailyQuestion.notificationCategory
+        DispatchQueue.main.async {
+            if isDailyQuestion {
+                if let onDailyQuestion = self.onDailyQuestion {
+                    onDailyQuestion()
+                } else {
+                    self.tappedBeforeReady = true
+                }
+            }
+            completionHandler()
         }
     }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
     }
 }

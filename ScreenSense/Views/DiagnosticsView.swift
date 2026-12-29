@@ -10,6 +10,9 @@ struct DiagnosticsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var entries: [BreakLog.Entry] = []
     @AppStorage(OnboardingKeys.completed) private var onboarded = true
+    /// When the test notification is due, once its button has been tapped.
+    @State private var testSendsAt: Date?
+    @State private var notificationsDenied = false
 
     var body: some View {
         ScrollView {
@@ -18,11 +21,29 @@ struct DiagnosticsView: View {
 
                 // Clears today's answer and sends the real notification in 10
                 // seconds, to test the whole path from the notification.
-                Button("Send end-of-day notification in 10 s") {
-                    Task { await DailyQuestion.sendTest() }
+                // Counts down after a tap, so it is clear the tap registered.
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    let left = testSendsAt.map { Int($0.timeIntervalSince(context.date).rounded(.up)) } ?? 0
+                    Button(left > 0 ? "Sending in \(left) s. Close the app now." : "Send end-of-day notification in 10 s") {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        testSendsAt = .now.addingTimeInterval(10)
+                        Task {
+                            await DailyQuestion.sendTest()
+                            notificationsDenied = await DailyQuestion.notificationsDenied()
+                            if notificationsDenied { testSendsAt = nil }
+                        }
+                    }
+                    .buttonStyle(PillButtonStyle(kind: .primary))
+                    .disabled(left > 0)
                 }
-                    .buttonStyle(PillButtonStyle(kind: .secondary))
-                    .padding(.bottom, 24)
+                .padding(.bottom, notificationsDenied ? 8 : 24)
+
+                if notificationsDenied {
+                    Text("Notifications are turned off for ScreenSense in iOS Settings.")
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.muted)
+                        .padding(.bottom, 24)
+                }
 
                 if entries.isEmpty {
                     Text("Nothing logged yet. Start a break and come back.")
