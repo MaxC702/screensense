@@ -66,6 +66,13 @@ enum BreakStore {
         return state
     }
 
+    /// The state as stored, without the daily reset and without writing
+    /// anything. For the widget, which works out the reset itself and should
+    /// never be the process that overwrites this file.
+    static func peekState() -> BreakState {
+        load(BreakState.self, file: stateFile, legacyKey: stateKey) ?? BreakState()
+    }
+
     static func save(_ state: BreakState) {
         write(state, file: stateFile)
     }
