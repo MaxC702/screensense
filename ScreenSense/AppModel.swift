@@ -3,6 +3,7 @@ import FamilyControls
 import Foundation
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 /// View-facing state for the container app.
 ///
@@ -12,8 +13,13 @@ import UserNotifications
 @MainActor
 final class AppModel: ObservableObject {
 
-    @Published private(set) var state: BreakState
-    @Published private(set) var settings: BreakSettings
+    // The widget draws from these two, so a change to either redraws it.
+    @Published private(set) var state: BreakState {
+        didSet { if state != oldValue { WidgetCenter.shared.reloadAllTimelines() } }
+    }
+    @Published private(set) var settings: BreakSettings {
+        didSet { if settings != oldValue { WidgetCenter.shared.reloadAllTimelines() } }
+    }
     @Published private(set) var profile: UserProfile
     @Published private(set) var authorizationStatus: AuthorizationStatus {
         didSet { rememberApproval() }
@@ -331,8 +337,7 @@ final class AppModel: ObservableObject {
     /// Falls back to the budget until a day has finished — with nothing on the
     /// board, what you set for yourself is the only evidence there is.
     var earnedStreakLevel: StreakLevel {
-        guard let average = ratedAverageMinutes else { return configuredStreakLevel }
-        return StreakLevel.level(forDailyMinutes: average, baseline: baselineMinutes)
+        StreakLevel.earned(state: state, settings: settings, now: now)
     }
 
     /// Unblocked minutes a day across the finished days of this run; `nil` while
@@ -359,7 +364,7 @@ final class AppModel: ObservableObject {
     /// What the flame shows: what was earned, less whatever is still owed for a
     /// lost run.
     var streakLevel: StreakLevel {
-        earnedStreakLevel.lowered(by: state.activeLevelPenalty(now: now))
+        StreakLevel.current(state: state, settings: settings, now: now)
     }
 
     /// How full the current rung is, 0...1; `nil` when no run is going and there
@@ -593,6 +598,10 @@ final class AppModel: ObservableObject {
             }
         }
         updateTicker()
+        // Even if nothing changed here: a break started from the block screen
+        // may not have reached the widget, and a fresh launch has no older
+        // state to compare against.
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Runs while either countdown is live — the break, or the cooldown that
