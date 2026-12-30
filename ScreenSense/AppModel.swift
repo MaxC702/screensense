@@ -214,12 +214,19 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The activities offered on the end-of-day question.
+    /// The activities offered on the end-of-day question: the user's own list
+    /// if they have made one, and otherwise the app's picks.
     var dailyShortcuts: [DailyShortcut] {
-        DailyShortcut.suggested(
+        if let titles = profile.shortcuts { return titles.map(DailyShortcut.named) }
+        return DailyShortcut.suggested(
             activities: profile.activities,
             pastAnswers: journal.filter(\.isDaily).map(\.text)
         )
+    }
+
+    /// `nil` goes back to the app's picks.
+    func setDailyShortcuts(_ shortcuts: [DailyShortcut]?) {
+        updateProfile { $0.shortcuts = shortcuts?.map(\.title) }
     }
 
     // MARK: - Derived

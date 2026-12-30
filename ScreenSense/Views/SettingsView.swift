@@ -56,7 +56,10 @@ struct SettingsView: View {
                 }
 
                 SectionLabel(model.wording.logName).padding(.top, 40)
-                RuledList { dailyQuestionRow }
+                RuledList {
+                    dailyQuestionRow
+                    if model.dailyQuestionOn { shortcutsRow }
+                }
 
                 #if DEBUG
                 SectionLabel("Support").padding(.top, 40)
@@ -467,6 +470,27 @@ struct SettingsView: View {
         }
         .ruledRow()
         .task { notificationsDenied = await DailyQuestion.notificationsDenied() }
+    }
+
+    private var shortcutsRow: some View {
+        NavigationLink {
+            ShortcutsView()
+        } label: {
+            HStack(spacing: 16) {
+                rowTitle("Shortcuts", shortcutsSummary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(Theme.faint)
+            }
+            .contentShape(Rectangle())
+            .ruledRow()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var shortcutsSummary: String {
+        let titles = model.dailyShortcuts.map(\.title)
+        return titles.isEmpty ? "None. Add activities to tap instead of typing." : titles.joined(separator: ", ")
     }
 
     // MARK: - Pieces

@@ -19,6 +19,7 @@ struct JournalEntrySheet: View {
     let mode: Mode
     @State private var entry: JournalEntry
     @State private var confirmingDelete = false
+    @State private var isEditingShortcuts = false
     @FocusState private var focused: Field?
 
     private enum Field { case subject, text }
@@ -90,6 +91,9 @@ struct JournalEntrySheet: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background.ignoresSafeArea())
             .pushedScreen(wording.logName)
+            // Pushed rather than a sheet of its own, so what has been written
+            // so far is still there on the way back.
+            .navigationDestination(isPresented: $isEditingShortcuts) { ShortcutsView() }
             .toolbar {
                 if !mustAnswer {
                     ToolbarItem(placement: .cancellationAction) {
@@ -158,17 +162,29 @@ struct JournalEntrySheet: View {
     /// so several can be added before saving. Above the field, so they stay in
     /// place as the text grows.
     private var shortcuts: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(model.dailyShortcuts) { shortcut in
-                    chip(shortcut.title, selected: shortcut.isIn(entry.text)) {
-                        entry.text = shortcut.toggled(in: entry.text)
-                    }
+        WrappingRow(spacing: 8) {
+            ForEach(model.dailyShortcuts) { shortcut in
+                chip(shortcut.title, selected: shortcut.isIn(entry.text)) {
+                    entry.text = shortcut.toggled(in: entry.text)
                 }
             }
         }
-        .padding(.top, 12)
+        .padding(.top, 4)
         .padding(.bottom, 4)
+    }
+
+    /// On the heading's line rather than after the last shortcut, so it is in
+    /// the same place however many there are.
+    private var editShortcutsButton: some View {
+        Button { isEditingShortcuts = true } label: {
+            Label("Edit shortcuts", systemImage: "pencil")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(Theme.foreground)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -188,7 +204,11 @@ struct JournalEntrySheet: View {
 
     private var textField: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(wording.isStudent || entry.isDaily ? "What you did" : "Notes")
+            HStack(spacing: 12) {
+                SectionLabel(wording.isStudent || entry.isDaily ? "What you did" : "Notes")
+                    .padding(.bottom, isDaily ? -8 : 0)
+                if isDaily { editShortcutsButton }
+            }
             if isDaily { shortcuts }
             underlined(
                 TextField("", text: $entry.text, prompt: Text(entry.isDaily ? DailyQuestion.placeholder : wording.entryPlaceholder).foregroundColor(Theme.faint), axis: .vertical)
