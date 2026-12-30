@@ -186,8 +186,10 @@ it takes effect from tomorrow, and the settings screen says so when that applies
 
 Once a day, at a time you pick in Settings (9 PM by default), ScreenSense sends a
 notification asking what you did instead of your blocked apps. Tapping it opens the
-question. You can write an answer or skip it. Three buttons add common activities, such as
-the gym, a run or reading, to what you are writing. Nothing is saved until you tap Save.
+question. You can write an answer or skip it. Shortcut buttons add common activities, such
+as the gym, a run or reading, to what you are writing. Tap **Edit shortcuts** there, or
+**Shortcuts** in Settings, to add your own, remove some or change the order. Nothing is saved
+until you tap Save.
 If you miss the notification, the app asks the next time you open it that day.
 
 It also asks what you did after each study session or focus period, and you can add an entry

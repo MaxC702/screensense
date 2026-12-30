@@ -9,6 +9,8 @@ struct DailyShortcut: Identifiable, Equatable {
     let title: String
     /// What is written into the answer, as it reads at the start of a sentence.
     let phrase: String
+    /// Typed by the user, so written into the answer exactly as they typed it.
+    var isOwn = false
 
     var id: String { phrase }
 
@@ -23,6 +25,29 @@ struct DailyShortcut: Identifiable, Equatable {
         DailyShortcut(activity: "make", title: "Making something", phrase: "Made something"),
         DailyShortcut(activity: "sleep", title: "Sleep", phrase: "Got more sleep"),
     ]
+
+    static let titleLimit = 30
+
+    /// The shortcut with this title: one of the above, or one of the user's own.
+    static func named(_ title: String) -> DailyShortcut {
+        all.first { $0.matches(title) }
+            ?? DailyShortcut(activity: "", title: title, phrase: title, isOwn: true)
+    }
+
+    /// What the user typed, made into a shortcut; `nil` if nothing is left of it.
+    ///
+    /// Punctuation comes out, because it is what tells one activity in the
+    /// answer from the next, and a second tap has to find this one again.
+    static func typed(_ text: String) -> DailyShortcut? {
+        let words = text.split { $0.isWhitespace || isSeparator($0) }.joined(separator: " ")
+        let title = words.prefix(titleLimit).trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? nil : named(title)
+    }
+
+    private func matches(_ text: String) -> Bool {
+        title.caseInsensitiveCompare(text) == .orderedSame
+            || phrase.caseInsensitiveCompare(text) == .orderedSame
+    }
 
     /// The ones to offer: most used in past answers first, then those picked in
     /// onboarding, then the rest of the list in order.
@@ -57,7 +82,7 @@ struct DailyShortcut: Identifiable, Equatable {
         // On a new line, leave the line break the user typed.
         if answer.last(where: { $0 != " " })?.isNewline == true { return answer + phrase }
         if ".!?".contains(last) { return written + " " + phrase }
-        let continued = phrase.prefix(1).lowercased() + phrase.dropFirst()
+        let continued = isOwn ? phrase : phrase.prefix(1).lowercased() + phrase.dropFirst()
         return written + (last == "," ? " " : ", ") + continued
     }
 

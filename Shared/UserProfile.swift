@@ -14,6 +14,9 @@ struct UserProfile: Codable, Equatable {
     var role: Role?
     /// Ids of the things they would do with an extra hour.
     var activities: [String] = []
+    /// The titles of the end-of-day shortcuts they chose, in order. `nil` until
+    /// they change them, which leaves the app to pick.
+    var shortcuts: [String]?
 
     static let otherReasonLimit = 60
 
@@ -59,6 +62,7 @@ struct UserProfile: Codable, Equatable {
         otherReason = try container.decodeIfPresent(String.self, forKey: .otherReason) ?? ""
         role = (try container.decodeIfPresent(String.self, forKey: .role)).flatMap(Role.init(rawValue:))
         activities = try container.decodeIfPresent([String].self, forKey: .activities) ?? []
+        shortcuts = try container.decodeIfPresent([String].self, forKey: .shortcuts)
     }
 
     enum Reason: String, Codable, CaseIterable, Identifiable {
