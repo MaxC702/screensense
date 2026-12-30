@@ -149,10 +149,31 @@ struct JournalEntrySheet: View {
 
     private func subjectChip(_ subject: String) -> some View {
         let selected = entry.subject.caseInsensitiveCompare(subject) == .orderedSame
-        return Button {
+        return chip(subject, selected: selected) {
             entry.subject = selected ? "" : subject
-        } label: {
-            Text(subject)
+        }
+    }
+
+    /// Common activities, to tap instead of type. A tap only changes the text,
+    /// so several can be added before saving. Above the field, so they stay in
+    /// place as the text grows.
+    private var shortcuts: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(model.dailyShortcuts) { shortcut in
+                    chip(shortcut.title, selected: shortcut.isIn(entry.text)) {
+                        entry.text = shortcut.toggled(in: entry.text)
+                    }
+                }
+            }
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
                 .padding(.horizontal, 14)
@@ -168,6 +189,7 @@ struct JournalEntrySheet: View {
     private var textField: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(wording.isStudent || entry.isDaily ? "What you did" : "Notes")
+            if isDaily { shortcuts }
             underlined(
                 TextField("", text: $entry.text, prompt: Text(entry.isDaily ? DailyQuestion.placeholder : wording.entryPlaceholder).foregroundColor(Theme.faint), axis: .vertical)
                     .font(.system(size: 17))
