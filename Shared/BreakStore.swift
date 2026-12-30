@@ -27,6 +27,7 @@ enum BreakStore {
     private static let selectionFile = "selection.v1.json"
     private static let settingsFile = "settings.v1.json"
     private static let profileFile = "profile.v1.json"
+    private static let nudgesFile = "nudges.v1.json"
 
     // MARK: - Settings
 
@@ -52,6 +53,18 @@ enum BreakStore {
 
     static func saveProfile(_ profile: UserProfile) {
         write(profile, file: profileFile)
+    }
+
+    // MARK: - Block screen notifications
+
+    /// When today's were sent. A file of its own, because the shield-action
+    /// extension writes it and should not be rewriting settings or state.
+    static func loadNudges() -> [Date] {
+        load([Date].self, file: nudgesFile, legacyKey: nil) ?? []
+    }
+
+    static func saveNudges(_ dates: [Date]) {
+        write(dates, file: nudgesFile)
     }
 
     // MARK: - Break state

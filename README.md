@@ -192,6 +192,11 @@ as the gym, a run or reading, to what you are writing. Tap **Edit shortcuts** th
 until you tap Save.
 If you miss the notification, the app asks the next time you open it that day.
 
+When you tap Close on the block screen, a notification asks what you are doing instead.
+Tapping it opens an entry with the same shortcuts. It is sent at most 3 times a day, 2 hours
+apart, and never from 10 PM to 7 AM, during a break or during a session. You can turn it off
+in Settings. iOS does not say when a blocked app is swiped away, so only Close sends it.
+
 It also asks what you did after each study session or focus period, and you can add an entry
 yourself at any time.
 

@@ -41,6 +41,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var finishedSession: FinishedSession?
     /// True while the end-of-day question is on screen, or due to be.
     @Published private(set) var isAskingDailyQuestion = false
+    /// True from tapping the notification sent after the block screen until its
+    /// question is answered or skipped. Never set any other way: ignoring that
+    /// notification is fine.
+    @Published private(set) var isAskingInstead = false
     /// Set for a few seconds after a prompted entry is saved, to show the
     /// "Saved" banner at the top of the screen.
     @Published private(set) var savedBanner: UUID?
@@ -63,7 +67,13 @@ final class AppModel: ObservableObject {
         journal = JournalStore.loadEntries()
         finishedSession = JournalStore.loadPending()
 
-        NotificationRouter.shared.onDailyQuestion = { [weak self] in self?.askDailyQuestion() }
+        NotificationRouter.shared.onTap = { [weak self] category in
+            switch category {
+            case DailyQuestion.notificationCategory: self?.askDailyQuestion()
+            case BlockScreenNudge.category: self?.isAskingInstead = true
+            default: break
+            }
+        }
         watchAuthorization()
     }
 
@@ -188,6 +198,13 @@ final class AppModel: ObservableObject {
         Task { await DailyQuestion.reschedule() }
     }
 
+    func finishInstead() { isAskingInstead = false }
+
+    func setAsksAfterBlockScreen(_ on: Bool) {
+        updateSettings { $0.asksAfterBlockScreen = on }
+        if on { Task { await DailyQuestion.requestPermissionIfNeeded(wanted: true) } }
+    }
+
     func setDailyQuestion(on: Bool) {
         DailyQuestion.isEnabled = on
         dailyQuestionOn = on
@@ -220,7 +237,7 @@ final class AppModel: ObservableObject {
         if let titles = profile.shortcuts { return titles.map(DailyShortcut.named) }
         return DailyShortcut.suggested(
             activities: profile.activities,
-            pastAnswers: journal.filter(\.isDaily).map(\.text)
+            pastAnswers: journal.filter { $0.kind != nil }.map(\.text)
         )
     }
 
@@ -600,7 +617,7 @@ final class AppModel: ObservableObject {
         }
         if UserDefaults.standard.bool(forKey: OnboardingKeys.completed) {
             Task {
-                await DailyQuestion.requestPermissionIfNeeded()
+                await DailyQuestion.requestPermissionIfNeeded(wanted: settings.asksAfterBlockScreen)
                 await DailyQuestion.reschedule()
             }
         }

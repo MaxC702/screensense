@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// Reads back `BreakLog`, which is the only way to see what the three extensions
 /// did — they run out-of-process, briefly, whenever the system feels like it, and
@@ -36,6 +37,15 @@ struct DiagnosticsView: View {
                     .buttonStyle(PillButtonStyle(kind: .primary))
                     .disabled(left > 0)
                 }
+                .padding(.bottom, 8)
+
+                // Also clears today's count, so the next Close sends one too.
+                Button("Send block screen notification in 5 s") {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    BreakStore.saveNudges([])
+                    UNUserNotificationCenter.current().add(BlockScreenNudge.request(after: 5))
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
                 .padding(.bottom, notificationsDenied ? 8 : 24)
 
                 if notificationsDenied {

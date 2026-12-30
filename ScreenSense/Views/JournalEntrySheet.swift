@@ -9,6 +9,8 @@ struct JournalEntrySheet: View {
         case finished(FinishedSession)
         /// The end-of-day question. Saved or skipped, like `.finished`.
         case daily
+        /// Opened from the notification sent after the block screen.
+        case instead
         case new
         case edit(JournalEntry)
     }
@@ -33,6 +35,8 @@ struct JournalEntrySheet: View {
             ))
         case .daily:
             _entry = State(initialValue: JournalEntry(date: .now, minutes: 0, kind: .daily))
+        case .instead:
+            _entry = State(initialValue: JournalEntry(date: .now, minutes: 0, kind: .instead))
         case .new:
             _entry = State(initialValue: JournalEntry(date: .now, minutes: 0))
         case .edit(let existing):
@@ -52,11 +56,19 @@ struct JournalEntrySheet: View {
         return false
     }
 
+    private var isInstead: Bool {
+        if case .instead = mode { return true }
+        return false
+    }
+
+    private var hasShortcuts: Bool { isDaily || isInstead }
+
     /// Asked by the app rather than opened by you: has to be saved or skipped.
-    private var mustAnswer: Bool { isFinished || isDaily }
+    private var mustAnswer: Bool { isFinished || isDaily || isInstead }
 
     private var title: String {
         if isEditing { return "Edit entry" }
+        if isInstead { return BlockScreenNudge.question }
         return isDaily ? DailyQuestion.question : wording.entryQuestion
     }
 
@@ -78,7 +90,7 @@ struct JournalEntrySheet: View {
                             .padding(.bottom, 24)
                     }
 
-                    if (wording.isStudent && !entry.isDaily) || !entry.subject.isEmpty {
+                    if (wording.isStudent && entry.kind == nil) || !entry.subject.isEmpty {
                         subjectField
                     }
                     textField
@@ -106,13 +118,15 @@ struct JournalEntrySheet: View {
         .tint(Theme.muted)
         .interactiveDismissDisabled(mustAnswer)
         .onAppear {
-            if !isEditing { focused = wording.isStudent && entry.subject.isEmpty ? .subject : .text }
+            // After the block screen a tap on a shortcut is the quick answer, so
+            // the keyboard stays down until it is wanted.
+            if !isEditing, !isInstead { focused = wording.isStudent && entry.subject.isEmpty ? .subject : .text }
         }
     }
 
     /// "25 min · ended 4:30 PM", or the date alone for an entry added by hand.
     private var meta: String? {
-        if isDaily { return entry.date.formatted(.dateTime.weekday(.wide).month().day()) }
+        if isDaily || isInstead { return entry.date.formatted(.dateTime.weekday(.wide).month().day()) }
         let time = entry.date.formatted(date: .omitted, time: .shortened)
         guard entry.minutes > 0 else {
             return isEditing ? entry.date.formatted(date: .abbreviated, time: .shortened) : nil
@@ -163,7 +177,7 @@ struct JournalEntrySheet: View {
     /// place as the text grows.
     private var shortcuts: some View {
         WrappingRow(spacing: 8) {
-            ForEach(model.dailyShortcuts) { shortcut in
+            ForEach(isInstead ? model.dailyShortcuts.map(\.asTitle) : model.dailyShortcuts) { shortcut in
                 chip(shortcut.title, selected: shortcut.isIn(entry.text)) {
                     entry.text = shortcut.toggled(in: entry.text)
                 }
@@ -205,18 +219,31 @@ struct JournalEntrySheet: View {
     private var textField: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                SectionLabel(wording.isStudent || entry.isDaily ? "What you did" : "Notes")
-                    .padding(.bottom, isDaily ? -8 : 0)
-                if isDaily { editShortcutsButton }
+                SectionLabel(textLabel)
+                    .padding(.bottom, hasShortcuts ? -8 : 0)
+                if hasShortcuts { editShortcutsButton }
             }
-            if isDaily { shortcuts }
+            if hasShortcuts { shortcuts }
             underlined(
-                TextField("", text: $entry.text, prompt: Text(entry.isDaily ? DailyQuestion.placeholder : wording.entryPlaceholder).foregroundColor(Theme.faint), axis: .vertical)
+                TextField("", text: $entry.text, prompt: Text(placeholder).foregroundColor(Theme.faint), axis: .vertical)
                     .font(.system(size: 17))
                     .lineLimit(1...12)
                     .focused($focused, equals: .text),
                 active: focused == .text
             )
+        }
+    }
+
+    private var textLabel: String {
+        if isInstead { return "What you're doing" }
+        return wording.isStudent || entry.kind != nil ? "What you did" : "Notes"
+    }
+
+    private var placeholder: String {
+        switch entry.kind {
+        case .daily: return DailyQuestion.placeholder
+        case .instead: return BlockScreenNudge.placeholder
+        case nil: return wording.entryPlaceholder
         }
     }
 
@@ -237,6 +264,7 @@ struct JournalEntrySheet: View {
                 if isFinished { model.dismissFinishedSession() }
                 if mustAnswer { model.showSavedBanner() }
                 if isDaily { model.finishDailyQuestion() }
+                if isInstead { model.finishInstead() }
                 dismiss()
             }
             .buttonStyle(PillButtonStyle())
@@ -246,6 +274,7 @@ struct JournalEntrySheet: View {
                 Button("Skip") {
                     if isFinished { model.dismissFinishedSession() }
                     if isDaily { model.finishDailyQuestion() }
+                    if isInstead { model.finishInstead() }
                     dismiss()
                 }
                 .buttonStyle(PillButtonStyle(kind: .secondary))

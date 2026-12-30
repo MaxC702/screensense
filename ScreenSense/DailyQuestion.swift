@@ -73,8 +73,11 @@ enum DailyQuestion {
     /// Asks for permission once. Later calls do nothing, so turning the
     /// question off and on again does not ask again; Settings is the way back
     /// in after a no.
-    static func requestPermissionIfNeeded() async {
-        guard isEnabled, !defaults.bool(forKey: askedPermissionKey) else { return }
+    ///
+    /// `wanted` is for the notification sent after the block screen, which can
+    /// be on while this question is off.
+    static func requestPermissionIfNeeded(wanted: Bool = false) async {
+        guard isEnabled || wanted, !defaults.bool(forKey: askedPermissionKey) else { return }
         defaults.set(true, forKey: askedPermissionKey)
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
@@ -137,21 +140,22 @@ enum DailyQuestion {
     }
 }
 
-/// Opens the question when its notification is tapped, and shows the
+/// Opens the right question when a notification is tapped, and shows the
 /// notification as a banner if the app is already open.
 final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationRouter()
 
     /// Set by the app model. A tap that arrives before it is set, which is
     /// what happens when the tap is what launched the app, is held until then.
-    var onDailyQuestion: (@MainActor () -> Void)? {
+    /// Gets the notification's category.
+    var onTap: (@MainActor (String) -> Void)? {
         didSet {
-            guard tappedBeforeReady, let onDailyQuestion else { return }
-            tappedBeforeReady = false
-            Task { @MainActor in onDailyQuestion() }
+            guard let category = tappedBeforeReady, let onTap else { return }
+            tappedBeforeReady = nil
+            Task { @MainActor in onTap(category) }
         }
     }
-    private var tappedBeforeReady = false
+    private var tappedBeforeReady: String?
 
     /// Written with completion handlers, not `async`. iOS requires the tap's
     /// completion handler to be called on the main thread, and the `async`
@@ -162,15 +166,12 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let isDailyQuestion = response.notification.request.content.categoryIdentifier
-            == DailyQuestion.notificationCategory
+        let category = response.notification.request.content.categoryIdentifier
         DispatchQueue.main.async {
-            if isDailyQuestion {
-                if let onDailyQuestion = self.onDailyQuestion {
-                    onDailyQuestion()
-                } else {
-                    self.tappedBeforeReady = true
-                }
+            if let onTap = self.onTap {
+                onTap(category)
+            } else {
+                self.tappedBeforeReady = category
             }
             completionHandler()
         }

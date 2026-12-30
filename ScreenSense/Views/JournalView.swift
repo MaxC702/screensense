@@ -230,6 +230,7 @@ struct JournalView: View {
     private static func meta(_ entry: JournalEntry) -> String {
         if entry.isDaily { return "End of day · " + entry.date.formatted(date: .omitted, time: .shortened) }
         let time = entry.date.formatted(date: .omitted, time: .shortened)
+        if entry.kind == .instead { return "Instead of a blocked app · " + time }
         guard entry.minutes > 0 else { return time }
         return "\(time) · \(BreakRules.studyLengthText(entry.minutes))\(entry.endedEarly ? " · ended early" : "")"
     }

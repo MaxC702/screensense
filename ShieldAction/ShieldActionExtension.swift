@@ -16,7 +16,7 @@ class ShieldActionExtension: ShieldActionDelegate {
         for application: ApplicationToken,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
-        completionHandler(respond(to: action))
+        handle(action, completionHandler)
     }
 
     override func handle(
@@ -24,7 +24,7 @@ class ShieldActionExtension: ShieldActionDelegate {
         for webDomain: WebDomainToken,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
-        completionHandler(respond(to: action))
+        handle(action, completionHandler)
     }
 
     override func handle(
@@ -32,7 +32,13 @@ class ShieldActionExtension: ShieldActionDelegate {
         for category: ActivityCategoryToken,
         completionHandler: @escaping (ShieldActionResponse) -> Void
     ) {
-        completionHandler(respond(to: action))
+        handle(action, completionHandler)
+    }
+
+    private func handle(_ action: ShieldAction, _ completionHandler: @escaping (ShieldActionResponse) -> Void) {
+        let response = respond(to: action)
+        guard action == .secondaryButtonPressed else { return completionHandler(response) }
+        BlockScreenNudge.sendIfDue { completionHandler(response) }
     }
 
     // MARK: - Lifting
