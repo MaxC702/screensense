@@ -143,6 +143,23 @@ enum StreakLevel: Int, CaseIterable, Comparable {
         )
     }
 
+    /// What the last week of this run came to, or what the budget is worth when
+    /// there is no run to average.
+    static func earned(state: BreakState, settings: BreakSettings, now: Date = .now) -> StreakLevel {
+        let baseline = settings.effectiveBaselineMinutes
+        guard let average = state.ratedAverageMinutes(currentBaseline: baseline, now: now) else {
+            return level(for: settings)
+        }
+        return level(forDailyMinutes: average, baseline: baseline)
+    }
+
+    /// The level on show: what was earned, less whatever is still owed for a
+    /// lost run. The app and the widget both read it from here.
+    static func current(state: BreakState, settings: BreakSettings, now: Date = .now) -> StreakLevel {
+        earned(state: state, settings: settings, now: now)
+            .lowered(by: state.activeLevelPenalty(now: now))
+    }
+
     /// Minutes a day that would have to come off the budget to reach the next
     /// level up; `nil` at the top, where there is nothing left to reach.
     static func minutesToNextLevel(from settings: BreakSettings) -> Int? {

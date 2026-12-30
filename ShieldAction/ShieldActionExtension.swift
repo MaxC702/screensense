@@ -1,5 +1,6 @@
 import ManagedSettings
 import UIKit
+import WidgetKit
 
 /// Handles taps on the block screen's buttons.
 ///
@@ -72,6 +73,8 @@ class ShieldActionExtension: ShieldActionDelegate {
                 // never runs.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
                     Self.liftShieldForBreak()
+                    // After the lift, so the widget never holds it up.
+                    WidgetCenter.shared.reloadAllTimelines()
                 }
                 return .defer
             } catch {

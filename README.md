@@ -30,7 +30,7 @@ exactly what blocking forty does. ScreenSense just doesn't add the artificial ce
 
 ## How it works
 
-Four processes share one App Group container:
+Five processes share one App Group container:
 
 | Target | Role |
 |---|---|
@@ -38,6 +38,7 @@ Four processes share one App Group container:
 | `Monitor` | `DeviceActivityMonitor` extension. Re-applies the block when a break ends — **even if the app is force-quit**. |
 | `ShieldConfig` | Draws the block screen. |
 | `ShieldAction` | Handles taps on that screen, so you can start a break without opening ScreenSense. |
+| `Widget` | Breaks left, on the Home Screen and Lock Screen. Only reads the shared state. |
 
 ### The break mechanism
 
@@ -113,7 +114,7 @@ cd screensense
      Store, so `com.chernobayev.screenblock` will not be available to you. Use something like
      `com.yourname.screensense`. The App Group follows automatically.
 
-   This is the **only** file you need to edit. All four bundle IDs, all four entitlements
+   This is the **only** file you need to edit. All five bundle IDs, all five entitlements
    files, and the App Group identifier in every Info.plist derive from those two values.
 
 2. Generate and open the project:
@@ -128,7 +129,7 @@ cd screensense
    appears after the phone has been plugged into Xcode at least once.
 
 4. Select your iPhone in Xcode's device menu and press Run. In Xcode's Signing &
-   Capabilities tab, confirm each of the four targets shows your team with no red errors —
+   Capabilities tab, confirm each of the five targets shows your team with no red errors —
    automatic signing registers the App Group and Family Controls entitlement for you.
 
 5. On the phone, trust the certificate: Settings › General › VPN & Device Management ›
@@ -163,7 +164,7 @@ but with limits that bite this project specifically:
 
 Try free if you want — it costs nothing and you'll know within half an hour. But the
 [paid Developer Program](https://developer.apple.com/support/compare-memberships/)
-($99/year) is the path that reliably works for a four-target app with shared containers.
+($99/year) is the path that reliably works for a five-target app with shared containers.
 
 ## Using it
 
@@ -212,7 +213,7 @@ them, so export them first if you want to keep them.
 ```
 Config/Signing.xcconfig   Team ID + bundle prefix — the only file to edit
 project.yml               XcodeGen spec (4 targets)
-Shared/                   Compiled into all four targets
+Shared/                   Compiled into all five targets
   AppIdentifiers.swift    App Group plumbing
   BreakState.swift        Hard limits + state model + daily rollover
   BreakSettings.swift     User-chosen breaks/day and break length
@@ -220,6 +221,7 @@ Shared/                   Compiled into all four targets
   ShieldController.swift  The only writer of shield tokens
   BreakEngine.swift       start / end / reconcile a break
 ScreenSense/              SwiftUI app
+Widget/                   Home Screen and Lock Screen widget
 Monitor/                  DeviceActivityMonitor extension
 ShieldConfig/             Block screen appearance
 ShieldAction/             Block screen buttons
