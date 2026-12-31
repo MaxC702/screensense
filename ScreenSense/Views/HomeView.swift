@@ -29,7 +29,6 @@ struct HomeView: View {
                     studySection
                 }
 
-                footnote
                 buildStamp
             }
             .padding(.horizontal, 24)
@@ -510,15 +509,6 @@ struct HomeView: View {
 
     // MARK: - Footer
 
-    private var footnote: some View {
-        Text("Breaks reset at midnight. You can start one straight from the block screen without opening ScreenSense. What's blocked, and whether blocking is on at all, live in Settings.")
-            .font(.system(size: 12))
-            .lineSpacing(2)
-            .foregroundColor(Theme.faint)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 48)
-    }
-
     /// Which build is actually on the phone.
     ///
     /// Reinstalling over an app that is already installed gives no other signal
@@ -533,6 +523,6 @@ struct HomeView: View {
         return Text("v\(version) (\(build))")
             .font(.system(size: 12).monospacedDigit())
             .foregroundColor(Theme.faint.opacity(0.7))
-            .padding(.top, 12)
+            .padding(.top, 48)
     }
 }
