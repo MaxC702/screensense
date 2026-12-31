@@ -92,7 +92,7 @@ struct BlockEditor: View {
             }
             Text(footnote)
                 .font(.system(size: 13))
-                .foregroundColor(Theme.muted)
+                .foregroundColor(block.endsBeforeStart ? Theme.foreground : Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 16)
         }
@@ -116,6 +116,10 @@ struct BlockEditor: View {
     }
 
     private var footnote: String {
+        if block.endsBeforeStart {
+            return (block.startMinute == block.endMinute ? "The end is the same as the start." : "The end is before the start.")
+                + " Change one of them to save. A block that runs past midnight can be up to 12 hours long."
+        }
         var text = summary(of: block) + "."
         let covers = BlockCalendar(blocks: [block])
         if covers.occurrences(from: .now, to: .now.addingTimeInterval(1)).first != nil {
@@ -185,11 +189,11 @@ struct BlockEditor: View {
         Binding(
             get: { Self.time(block.startMinute) },
             set: { date in
-                let new = Self.minute(of: date)
-                if new == block.endMinute || (new > block.endMinute && !block.endsNextDay) {
-                    block.endMinute = (new + 60) % (24 * 60)
+                let old = block
+                block.startMinute = Self.minute(of: date)
+                if (block.endsNextDay && !old.endsNextDay) || (block.endsBeforeStart && !old.endsBeforeStart) {
+                    block.endMinute = (block.startMinute + 60) % (24 * 60)
                 }
-                block.startMinute = new
             }
         )
     }
@@ -207,7 +211,7 @@ struct BlockEditor: View {
                 dismiss()
             }
             .buttonStyle(PillButtonStyle())
-            .disabled(hasPassed)
+            .disabled(hasPassed || block.endsBeforeStart)
 
             if !draft.isNew {
                 Button("Delete") {

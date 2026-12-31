@@ -21,6 +21,17 @@ struct CalendarBlock: Codable, Equatable, Identifiable {
 
     var endsNextDay: Bool { endMinute <= startMinute }
 
+    /// The longest a block that runs past midnight can be.
+    static let longestOvernight = 12 * 60
+
+    /// The end was set before the start by mistake. 11 PM to 7 AM is a night,
+    /// but 3 PM to 2 PM would be 23 hours. Midnight is the end of the same day.
+    var endsBeforeStart: Bool {
+        if startMinute == endMinute { return true }
+        guard endsNextDay, endMinute != 0 else { return false }
+        return endMinute + 24 * 60 - startMinute > Self.longestOvernight
+    }
+
     static let titleLimit = 40
     static let untitled = "Blocked time"
     var name: String { title.isEmpty ? Self.untitled : title }
