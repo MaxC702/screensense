@@ -119,8 +119,8 @@ struct CalendarView: View {
         if !model.state.blockingEnabled { return "Blocking is off, so these blocks do nothing until you turn it on in Settings." }
         if model.blockCalendar.blocks.isEmpty {
             return span == .month
-                ? "Tap a day, then a time, to add a block. You can't take breaks during a block."
-                : "Tap a time to add a block. You can't take breaks during a block."
+                ? "Tap a day, then tap or hold a time, to add a block. You can't take breaks during a block."
+                : "Tap or hold a time to add a block. You can't take breaks during a block."
         }
         return nil
     }
@@ -257,11 +257,12 @@ private struct TimeGrid: View {
             ZStack(alignment: .topLeading) {
                 // Behind the blocks, so a tap on one never also adds another.
                 grid
-                    .contentShape(Rectangle())
-                    .onTapGesture { point in
+                    .overlay(PressArea { point in
                         onAdd(day, min(23, max(0, Int(point.y / hourHeight))) * 60)
-                    }
+                    })
                     .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { onAdd(day, 9 * 60) }
                     .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).month().day()))
                     .accessibilityHint("Adds a block")
                 ForEach(placed(on: day)) { item in
@@ -376,6 +377,41 @@ private struct TimeGrid: View {
         }
         close()
         return result
+    }
+}
+
+/// Reports where it was tapped, or pressed and held.
+///
+/// UIKit's recognizers, because SwiftUI's long press does not say where it was,
+/// and working around that stops the hours from scrolling.
+private struct PressArea: UIViewRepresentable {
+    let action: (CGPoint) -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped)))
+        view.addGestureRecognizer(UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held)))
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { context.coordinator.action = action }
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    final class Coordinator: NSObject {
+        var action: (CGPoint) -> Void
+        init(action: @escaping (CGPoint) -> Void) { self.action = action }
+
+        @objc func tapped(_ recognizer: UITapGestureRecognizer) {
+            action(recognizer.location(in: recognizer.view))
+        }
+
+        /// As soon as it has been held long enough, without waiting for the
+        /// finger to lift, so the vibration says when that is.
+        @objc func held(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began else { return }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            action(recognizer.location(in: recognizer.view))
+        }
     }
 }
 

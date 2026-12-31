@@ -209,13 +209,10 @@ by class. For everyone else it's called **Journal**.
 
 ## The calendar
 
-The Calendar tab shows a day, 3 days, a week or a month. Tap a time to add a block, such as
+The Calendar tab shows a day, 3 days, a week or a month. Tap or hold a time to add a block, such as
 class from 3 to 6 PM, once or every week on the days you pick. Your apps are blocked outside
 blocks too; during one you can't take a break at all. A break that would run into a block
 ends when the block starts.
-
-A block can't be changed or deleted while it is running. You can end it early, which costs
-your streak, the same as switching blocking off.
 
 ## Privacy
 

@@ -709,17 +709,6 @@ final class AppModel: ObservableObject {
         return end
     }
 
-    /// A block cannot be changed while it is running, or moving it would be a
-    /// free way out. Ending it early is the way out, and costs the streak.
-    func isRunning(_ block: CalendarBlock) -> Bool {
-        guard state.blockingEnabled else { return false }
-        return runningOccurrence(of: block) != nil
-    }
-
-    private func runningOccurrence(of block: CalendarBlock) -> BlockOccurrence? {
-        BlockCalendar(blocks: [block]).occurrences(from: .now, to: .now.addingTimeInterval(1)).first
-    }
-
     /// Adds the block, or replaces the one with the same id.
     func saveBlock(_ block: CalendarBlock) {
         var block = block
@@ -747,18 +736,6 @@ final class AppModel: ObservableObject {
                 blocks[index].skippedDays.insert(day)
             }
         }
-    }
-
-    func endBlockEarly(_ block: CalendarBlock) {
-        guard let running = runningOccurrence(of: block) else { return }
-        if state.blockingEnabled, streakDays > 0 {
-            BreakStore.mutate { state in
-                state.endStreak()
-                state.beginStreakIfNeeded()
-            }
-            BreakLog.record("calendar block ended early — streak lost", source: "app")
-        }
-        skipBlock(block, on: running.day)
     }
 
     private func changeBlocks(_ body: (inout [CalendarBlock]) -> Void) {

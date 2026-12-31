@@ -24,7 +24,6 @@ struct BlockEditor: View {
     private let draft: BlockDraft
     @State private var block: CalendarBlock
     @State private var confirmingDelete = false
-    @State private var confirmingEnd = false
 
     init(draft: BlockDraft) {
         self.draft = draft
@@ -32,19 +31,14 @@ struct BlockEditor: View {
     }
 
     private var calendar: Calendar { .current }
-    private var isRunning: Bool { !draft.isNew && model.isRunning(draft.block) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ScreenTitle(draft.isNew ? "New block" : (isRunning ? draft.block.name : "Edit block"))
-                    if isRunning {
-                        running
-                    } else {
-                        fields
-                        actions.padding(.top, 32)
-                    }
+                    ScreenTitle(draft.isNew ? "New block" : "Edit block")
+                    fields
+                    actions.padding(.top, 32)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
@@ -54,45 +48,12 @@ struct BlockEditor: View {
             .pushedScreen("Calendar")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isRunning ? "Close" : "Cancel") { dismiss() }.foregroundColor(Theme.muted)
+                    Button("Cancel") { dismiss() }.foregroundColor(Theme.muted)
                 }
             }
         }
         .foregroundColor(Theme.foreground)
         .tint(Theme.muted)
-    }
-
-    // MARK: - Running
-
-    private var running: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Text(summary(of: draft.block))
-                .font(.system(size: 15))
-                .foregroundColor(Theme.muted)
-            Text("This block is running, so you can change or delete it once it ends.")
-                .font(.system(size: 15))
-                .foregroundColor(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("End block early") { confirmingEnd = true }
-                .buttonStyle(PillButtonStyle(kind: .secondary))
-                .confirmationDialog(
-                    model.streakDays > 0
-                        ? "End early and lose your \(model.streakDays)-day streak?"
-                        : "End this block early?",
-                    isPresented: $confirmingEnd,
-                    titleVisibility: .visible
-                ) {
-                    Button(model.streakDays > 0 ? "End block and lose streak" : "End block", role: .destructive) {
-                        model.endBlockEarly(draft.block)
-                        dismiss()
-                    }
-                    Button("Keep block", role: .cancel) {}
-                } message: {
-                    Text(draft.block.weekdays.isEmpty
-                         ? "You can take breaks again. Blocking stays on."
-                         : "You can take breaks again. Blocking stays on, and the block still repeats on its other days.")
-                }
-        }
     }
 
     // MARK: - Fields
@@ -158,9 +119,7 @@ struct BlockEditor: View {
         var text = summary(of: block) + "."
         let covers = BlockCalendar(blocks: [block])
         if covers.occurrences(from: .now, to: .now.addingTimeInterval(1)).first != nil {
-            text += model.state.blockingEnabled
-                ? " This starts as soon as you save it. Ending it early loses your streak."
-                : ""
+            if draft.isNew { text += " This starts as soon as you save it." }
         } else if hasPassed {
             text += " This time has already passed."
         }
