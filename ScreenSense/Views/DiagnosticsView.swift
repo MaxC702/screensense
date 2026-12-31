@@ -145,8 +145,13 @@ private struct TestNotificationButton: View {
     private func quit() async {
         #if DEBUG
         UIApplication.shared.perform(NSSelectorFromString("suspend"))
-        try? await Task.sleep(nanoseconds: 500_000_000)
-        exit(0)
+        // iOS takes the app switcher's picture of the app just after it leaves
+        // the screen. Quitting before that leaves a black card there.
+        let task = UIApplication.shared.beginBackgroundTask()
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        // Not if it was opened again in the meantime.
+        if UIApplication.shared.applicationState == .background { exit(0) }
+        UIApplication.shared.endBackgroundTask(task)
         #endif
     }
 }
