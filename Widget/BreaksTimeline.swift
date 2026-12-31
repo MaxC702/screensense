@@ -7,6 +7,8 @@ struct BreaksEntry: TimelineEntry {
         case onBreak(until: Date)
         case coolingDown(until: Date)
         case inSession(until: Date)
+        /// A calendar block, and when a break is next possible.
+        case inBlock(until: Date)
         case usedUp
         case blockingOff
     }
@@ -23,7 +25,7 @@ struct BreaksEntry: TimelineEntry {
     let level: StreakLevel
     let sessionName: String
 
-    init(state saved: BreakState, settings: BreakSettings, sessionName: String, date: Date) {
+    init(state saved: BreakState, settings: BreakSettings, blocks: BlockCalendar, sessionName: String, date: Date) {
         let state = saved.predicted(at: date, cooldownMinutes: settings.cooldownMinutes)
         let left = state.breaksRemaining(limit: settings.breaksPerDay)
 
@@ -49,8 +51,11 @@ struct BreaksEntry: TimelineEntry {
             // Before the cooldown: the last break starts one too, and it would
             // count down to a break that does not exist.
             status = .usedUp
+        } else if let period = blocks.period(at: date) {
+            status = .inBlock(until: blocks.firstFreeTime(from: max(period.end, state.cooldownUntil ?? period.end)))
         } else if state.isCoolingDown(now: date), let end = state.cooldownUntil {
-            status = .coolingDown(until: end)
+            let free = blocks.firstFreeTime(from: end)
+            status = free > end ? .inBlock(until: free) : .coolingDown(until: end)
         } else {
             status = .ready
         }
@@ -70,6 +75,7 @@ struct BreaksEntry: TimelineEntry {
             streakStartedOn: Calendar.current.date(byAdding: .day, value: -11, to: .now)
         ),
         settings: BreakSettings(),
+        blocks: BlockCalendar(blocks: []),
         sessionName: "Focus period",
         date: .now
     )
@@ -120,15 +126,17 @@ struct BreaksProvider: TimelineProvider {
     private static func entries(now: Date) -> [BreaksEntry] {
         let state = BreakStore.peekState()
         let settings = BreakStore.loadSettings()
+        let blocks = BlockCalendar.load()
         let sessionName = SessionWording.current.sessionName
-        return changeDates(state: state, settings: settings, now: now).map {
-            BreaksEntry(state: state, settings: settings, sessionName: sessionName, date: $0)
+        return changeDates(state: state, settings: settings, blocks: blocks, now: now).map {
+            BreaksEntry(state: state, settings: settings, blocks: blocks, sessionName: sessionName, date: $0)
         }
     }
 
     static func changeDates(
         state: BreakState,
         settings: BreakSettings,
+        blocks: BlockCalendar,
         now: Date,
         calendar: Calendar = .current
     ) -> [Date] {
@@ -144,8 +152,15 @@ struct BreaksProvider: TimelineProvider {
             byAdding: .day, value: 1, to: calendar.startOfDay(for: now)
         ) {
             dates.insert(midnight)
+            for item in blocks.occurrences(from: now, to: midnight) {
+                // Breaks stop a minute before a block does.
+                dates.insert(item.start.addingTimeInterval(1 - BlockCalendar.shortestBreak))
+                dates.insert(item.end)
+            }
         }
-        return dates.filter { $0 >= now }.sorted()
+        // Nothing past midnight: the timeline is worked out again there.
+        let last = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? .distantFuture
+        return dates.filter { $0 >= now && $0 <= max(last, state.breakEndsAt ?? last, state.studyEndsAt ?? last) }.sorted()
     }
 
     /// The clock in the ring counts down by itself, but the ring only moves

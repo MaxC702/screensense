@@ -13,6 +13,7 @@ struct RootView: View {
         case breaks
         case streak
         case journal
+        case calendar
     }
 
     /// What the app is asking about, if anything. A finished session comes
@@ -55,7 +56,7 @@ struct RootView: View {
                 }
                 .transition(.opacity)
             } else if model.isAuthorized {
-                // One navigation stack around all three screens, so whatever
+                // One navigation stack around all four screens, so whatever
                 // Breaks opens (Settings and the rest) covers the whole screen,
                 // tab bar included. Swiping between tabs then never competes
                 // with the sliders in Settings or with swiping back.
@@ -68,6 +69,8 @@ struct RootView: View {
                                 .tag(Tab.streak)
                             JournalView()
                                 .tag(Tab.journal)
+                            CalendarView()
+                                .tag(Tab.calendar)
                         }
                         .tabViewStyle(.page(indexDisplayMode: .never))
                         .background(Theme.background.ignoresSafeArea())
@@ -631,7 +634,7 @@ private struct SavedBanner: View {
 }
 
 /// The bar along the bottom. Drawn here rather than by the system, because the
-/// three screens sit in a swipeable pager and the system tab bar only comes
+/// four screens sit in a swipeable pager and the system tab bar only comes
 /// with screens that cannot be swiped between.
 private struct TabBar: View {
     @Binding var tab: RootView.Tab
@@ -643,6 +646,7 @@ private struct TabBar: View {
             item(.breaks, "Breaks", "hourglass")
             item(.streak, "Streak", "flame")
             item(.journal, journalTitle, journalSymbol)
+            item(.calendar, "Calendar", "calendar")
         }
         .padding(.top, 8)
         .background(

@@ -312,8 +312,12 @@ struct HomeView: View {
                 startBreakButton
                 if model.breaksRemaining == 0 {
                     caption("Breaks reset at midnight.")
+                } else if let period = model.blockPeriod {
+                    caption("\(period.name) until \(period.end.blockTimeText()). Breaks are off until then.")
                 } else if model.isCoolingDown {
-                    caption("Breaks are spaced out so you can't take them back to back.")
+                    caption(model.nextBreakTime == model.state.cooldownUntil
+                            ? "Breaks are spaced out so you can't take them back to back."
+                            : "The wait between breaks runs into a block in your calendar.")
                 }
             }
         }
@@ -344,8 +348,14 @@ struct HomeView: View {
         if model.breaksRemaining == 0 {
             return "No breaks left today"
         }
+        if model.blockPeriod != nil || (model.isCoolingDown && model.nextBreakTime != model.state.cooldownUntil) {
+            return "Next break at \(model.nextBreakTime.blockTimeText())"
+        }
         if model.isCoolingDown {
             return "Next break in \(model.cooldownText)"
+        }
+        if let end = model.shortenedBreakEnd {
+            return "Start break until \(end.blockTimeText())"
         }
         return "Start \(model.settings.breakMinutes)-minute break"
     }

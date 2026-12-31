@@ -44,7 +44,7 @@ extension BreaksEntry {
     var countdownEnd: Date? {
         switch status {
         case .onBreak(let end), .coolingDown(let end), .inSession(let end): return end
-        case .ready, .usedUp, .blockingOff: return nil
+        case .ready, .usedUp, .inBlock, .blockingOff: return nil
         }
     }
 
@@ -62,7 +62,7 @@ extension BreaksEntry {
         case .blockingOff: return "Blocking is off"
         case .onBreak(let end): return "Break ends \(end.formatted(date: .omitted, time: .shortened))"
         case .inSession(let end): return "\(sessionName) ends \(end.formatted(date: .omitted, time: .shortened))"
-        case .ready, .coolingDown, .usedUp: return breaksLeftText
+        case .ready, .coolingDown, .inBlock, .usedUp: return breaksLeftText
         }
     }
 
@@ -71,6 +71,7 @@ extension BreaksEntry {
         switch status {
         case .ready: return Text("\(breakMinutes) min each")
         case .coolingDown: return Text("Next in ") + countdown
+        case .inBlock(let end): return Text("Next at \(end.blockTimeText(now: date))")
         case .usedUp: return Text("Resets at midnight")
         case .onBreak: return Text(breaksLeftText)
         case .inSession: return Text("No breaks until it ends")
@@ -127,7 +128,7 @@ private struct BreaksRing: View {
             Image(systemName: "lock.open")
                 .font(.system(size: size * 0.26, weight: .light))
                 .foregroundColor(Theme.muted)
-        case .ready, .coolingDown, .usedUp:
+        case .ready, .coolingDown, .inBlock, .usedUp:
             Text("\(entry.breaksLeft)")
                 .font(Theme.display(size * 0.46))
                 .foregroundColor(entry.status == .ready ? Theme.foreground : Theme.muted)
@@ -156,7 +157,7 @@ private struct SmallBreaks: View {
     private var caption: Text {
         switch entry.status {
         case .ready: return Text(entry.breaksLeft == 1 ? "break left" : "breaks left")
-        case .coolingDown, .usedUp: return entry.detail
+        case .coolingDown, .inBlock, .usedUp: return entry.detail
         case .onBreak: return Text("On a break")
         case .inSession: return Text(entry.sessionName)
         case .blockingOff: return Text("Blocking is off")
@@ -201,7 +202,7 @@ private struct MediumBreaks: View {
         switch entry.status {
         case .onBreak: return "On a break"
         case .inSession: return entry.sessionName
-        case .ready, .coolingDown: return "\(entry.breaksLeft) of \(entry.breaksPerDay) breaks left"
+        case .ready, .coolingDown, .inBlock: return "\(entry.breaksLeft) of \(entry.breaksPerDay) breaks left"
         case .usedUp, .blockingOff: return entry.headline
         }
     }
@@ -239,7 +240,7 @@ private struct CircularBreaks: View {
                 entry.countdown.multilineTextAlignment(.center)
             case .blockingOff:
                 Image(systemName: "lock.open")
-            case .ready, .coolingDown, .usedUp:
+            case .ready, .coolingDown, .inBlock, .usedUp:
                 Text("\(entry.breaksLeft)")
             }
         }

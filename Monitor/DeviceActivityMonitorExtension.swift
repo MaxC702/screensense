@@ -36,6 +36,10 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             BreakEngine.endStudy(source: "monitor/study")
             return
         }
+        if activity == .calendarEdge {
+            BreakEngine.calendarEdgeReached()
+            return
+        }
         guard activity == .breakEnd else { return }
         BreakLog.record("resume interval started — break is over", source: "monitor")
         BreakEngine.endBreak(source: "monitor/resume")

@@ -28,6 +28,7 @@ enum BreakStore {
     private static let settingsFile = "settings.v1.json"
     private static let profileFile = "profile.v1.json"
     private static let nudgesFile = "nudges.v1.json"
+    private static let calendarFile = "calendar.v1.json"
 
     // MARK: - Settings
 
@@ -65,6 +66,16 @@ enum BreakStore {
 
     static func saveNudges(_ dates: [Date]) {
         write(dates, file: nudgesFile)
+    }
+
+    // MARK: - Calendar
+
+    static func loadCalendar() -> [CalendarBlock] {
+        load([CalendarBlock].self, file: calendarFile, legacyKey: nil) ?? []
+    }
+
+    static func saveCalendar(_ blocks: [CalendarBlock]) {
+        write(blocks, file: calendarFile)
     }
 
     // MARK: - Break state

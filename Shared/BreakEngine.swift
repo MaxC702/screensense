@@ -17,6 +17,7 @@ enum BreakEngine {
         case alreadyOnBreak
         case coolingDown(secondsRemaining: TimeInterval)
         case studying(secondsRemaining: TimeInterval)
+        case inCalendarBlock(until: Date)
         case blockingOff
         case schedulingFailed(String)
 
@@ -34,6 +35,8 @@ enum BreakEngine {
             case .studying(let seconds):
                 let minutes = BreakState.minutesRoundedUp(from: seconds)
                 return "You're in a \(SessionWording.current.sessionNameLower). Breaks are back in \(minutes) minute\(minutes == 1 ? "" : "s")."
+            case .inCalendarBlock(let end):
+                return "There's a block in your calendar. You can take a break at \(end.blockTimeText())."
             case .blockingOff:
                 return "Turn blocking on in Settings first — a \(SessionWording.current.sessionNameLower) keeps your blocked apps blocked."
             case .schedulingFailed(let reason):
@@ -66,6 +69,10 @@ enum BreakEngine {
         guard !state.isStudying(now: now) else {
             throw BreakError.studying(secondsRemaining: state.remainingStudySeconds(now: now))
         }
+        let calendar = BlockCalendar.load()
+        if let period = calendar.period(at: now) {
+            throw BreakError.inCalendarBlock(until: period.end)
+        }
         guard !state.isCoolingDown(now: now) else {
             throw BreakError.coolingDown(secondsRemaining: state.remainingCooldownSeconds(now: now))
         }
@@ -79,16 +86,19 @@ enum BreakEngine {
         }
 
         let duration = BreakRules.clampMinutes(settings.breakMinutes)
-        try armMonitoring(minutes: duration, selection: selection, now: now)
+        // Ends when the next calendar block starts, if that comes first.
+        let end = calendar.breakEnd(from: now, minutes: duration)
+            ?? now.addingTimeInterval(TimeInterval(duration * 60))
+        try armMonitoring(until: end, selection: selection, now: now)
 
         state.breaksUsed += 1
         state.breakStartedAt = now
-        state.breakEndsAt = now.addingTimeInterval(TimeInterval(duration * 60))
+        state.breakEndsAt = end
         BreakStore.save(state)
 
         if liftShield { ShieldController.clearShield() }
         BreakLog.record(
-            "break started, \(duration)m, ends \(Self.clock(state.breakEndsAt ?? now))",
+            "break started, ends \(Self.clock(state.breakEndsAt ?? now))",
             source: "app"
         )
         return state
@@ -326,6 +336,7 @@ enum BreakEngine {
     /// a short break on wall-clock time the next time the user opens ScreenSense.
     static func reconcile(now: Date = .now) {
         let state = BreakStore.loadState(now: now)
+        armCalendarEdge(now: now)
 
         guard state.blockingEnabled else {
             ShieldController.clearShield()
@@ -365,10 +376,79 @@ enum BreakEngine {
         }
     }
 
+    // MARK: - Calendar
+
+    /// Called after the calendar is edited. A running break that now runs into
+    /// a block ends when the block starts, or at once if it already has.
+    static func calendarChanged(now: Date = .now) {
+        let state = BreakStore.loadState(now: now)
+        if let end = state.breakEndsAt, end > now,
+           let start = BlockCalendar.load().occurrences(from: now, to: end).first?.start {
+            if start.timeIntervalSince(now) < BlockCalendar.shortestBreak {
+                endBreak(now: now, source: "app/calendar", allowEarly: true)
+            } else {
+                do {
+                    try armMonitoring(until: start, selection: BreakStore.loadSelection(), now: now)
+                    BreakStore.mutate(now: now) { $0.breakEndsAt = start }
+                } catch {
+                    endBreak(now: now, source: "app/calendar", allowEarly: true)
+                }
+            }
+        }
+        redrawForCalendar(source: "app/calendar", now: now)
+        armCalendarEdge(now: now)
+    }
+
+    /// A block started or ended, so what the block screen says has changed.
+    /// Nothing is blocked or unblocked here: `startBreak` checks the calendar
+    /// itself, so a missed trigger costs an out-of-date screen and nothing more.
+    static func calendarEdgeReached(now: Date = .now) {
+        BreakLog.record("calendar block started or ended", source: "monitor/calendar")
+        redrawForCalendar(source: "monitor/calendar", now: now)
+        armCalendarEdge(now: now)
+    }
+
+    private static func redrawForCalendar(source: String, now: Date) {
+        let state = BreakStore.loadState(now: now)
+        guard state.blockingEnabled, state.breakEndsAt == nil else { return }
+        ShieldController.applyShield(source: source, log: false, redraw: true)
+    }
+
+    /// Only ever the next one; each arms the one after it, and so does every
+    /// time the app is opened.
+    static func armCalendarEdge(now: Date = .now) {
+        guard !PreviewEnvironment.isSimulator else { return }
+        let center = DeviceActivityCenter()
+        // A second's grace, so a trigger that is slightly early does not arm
+        // the edge it was sent for again.
+        guard let edge = BlockCalendar.load().nextEdge(after: now.addingTimeInterval(1)) else {
+            if center.activities.contains(.calendarEdge) { center.stopMonitoring([.calendarEdge]) }
+            return
+        }
+        // With the date, unlike a break's: this can be days away.
+        let components: (Date) -> DateComponents = {
+            Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: $0)
+        }
+        let schedule = DeviceActivitySchedule(
+            intervalStart: components(edge),
+            intervalEnd: components(edge.addingTimeInterval(TimeInterval(BreakRules.minimumScheduleMinutes * 60))),
+            repeats: false
+        )
+        // Already waiting for this one. Re-registering on every foreground
+        // would only risk a trigger being lost in between.
+        if center.schedule(for: .calendarEdge)?.intervalStart == schedule.intervalStart { return }
+        do {
+            try center.startMonitoring(.calendarEdge, during: schedule)
+            BreakLog.record("armed calendar change for \(edge.formatted(date: .abbreviated, time: .shortened))", source: "calendar")
+        } catch {
+            BreakLog.record("calendar change FAILED to arm: \(error.localizedDescription)", source: "calendar")
+        }
+    }
+
     // MARK: - Scheduling
 
     private static func armMonitoring(
-        minutes: Int,
+        until breakEnd: Date,
         selection: FamilyActivitySelection,
         now: Date
     ) throws {
@@ -394,7 +474,6 @@ enum BreakEngine {
         // threshold can land minutes late or, if the user never opens a blocked
         // app, never at all — leaving the break open until the padded window
         // closed it a quarter of an hour later.
-        let breakEnd = now.addingTimeInterval(TimeInterval(minutes * 60))
         let resumeSchedule = DeviceActivitySchedule(
             intervalStart: components(breakEnd),
             intervalEnd: components(
@@ -415,6 +494,7 @@ enum BreakEngine {
         // backstop that fires `intervalDidEnd`. Both now only matter if the
         // resume interval above fails to fire; `endBreak` is idempotent, so
         // whichever arrives first wins and the rest are no-ops.
+        let minutes = max(1, Int((breakEnd.timeIntervalSince(now) / 60).rounded(.up)))
         let windowMinutes = max(minutes, BreakRules.minimumScheduleMinutes) + 1
         let windowEnd = now.addingTimeInterval(TimeInterval(windowMinutes * 60))
 
