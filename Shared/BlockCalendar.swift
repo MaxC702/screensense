@@ -18,6 +18,10 @@ struct CalendarBlock: Codable, Equatable, Identifiable {
     var weekdays: Set<Int> = []
     /// Days it was taken off, by deleting one day or ending it early.
     var skippedDays: Set<String> = []
+    /// Day stamp of the last day it repeats on. `nil` for no end.
+    var lastDay: String?
+    /// The event in the iPhone's Calendar it was imported from.
+    var sourceID: String?
 
     var endsNextDay: Bool { endMinute <= startMinute }
 
@@ -90,7 +94,7 @@ struct BlockCalendar: Equatable {
             guard key == block.day else { return nil }
         } else {
             // Day stamps sort as dates.
-            guard key >= block.day,
+            guard key >= block.day, key <= block.lastDay ?? key,
                   block.weekdays.contains(calendar.component(.weekday, from: day)) else { return nil }
         }
         guard let endDay = block.endsNextDay ? calendar.date(byAdding: .day, value: 1, to: day) : day,

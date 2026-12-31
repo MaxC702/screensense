@@ -722,6 +722,24 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Adds blocks from the iPhone's Calendar, in place of any from the same
+    /// events. Days the user took off a block stay off.
+    func importBlocks(_ new: [CalendarBlock]) {
+        let sources = Set(new.compactMap(\.sourceID))
+        changeBlocks { blocks in
+            let old = blocks.filter { $0.sourceID.map(sources.contains) ?? false }
+            blocks.removeAll { $0.sourceID.map(sources.contains) ?? false }
+            blocks += new.map { block in
+                var block = block
+                block.title = String(block.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(CalendarBlock.titleLimit))
+                if !block.weekdays.isEmpty {
+                    for item in old where item.sourceID == block.sourceID { block.skippedDays.formUnion(item.skippedDays) }
+                }
+                return block
+            }
+        }
+    }
+
     func deleteBlock(_ block: CalendarBlock) {
         changeBlocks { $0.removeAll { $0.id == block.id } }
     }
