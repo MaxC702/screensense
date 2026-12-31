@@ -107,7 +107,7 @@ struct DiagnosticsView: View {
 }
 
 /// Sends a test notification, counts down to it so it is clear the tap
-/// registered, then goes to the Home Screen, where the notification will show.
+/// registered, then quits the app, so tapping the notification has to start it.
 private struct TestNotificationButton: View {
     let title: String
     let seconds: Int
@@ -131,7 +131,7 @@ private struct TestNotificationButton: View {
                     }
                     // Long enough to see the countdown start.
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    goToHomeScreen()
+                    await quit()
                 }
             }
             .buttonStyle(PillButtonStyle(kind: kind))
@@ -139,11 +139,19 @@ private struct TestNotificationButton: View {
         }
     }
 
-    /// iOS has no public way to do this, and App Review rejects private ones,
-    /// so it is only in debug builds, like the screen itself.
-    private func goToHomeScreen() {
+    /// Goes to the Home Screen first, because quitting on its own looks like a
+    /// crash. App Review rejects both, so this is only in debug builds, like the
+    /// screen itself.
+    private func quit() async {
         #if DEBUG
         UIApplication.shared.perform(NSSelectorFromString("suspend"))
+        // iOS takes the app switcher's picture of the app just after it leaves
+        // the screen. Quitting before that leaves a black card there.
+        let task = UIApplication.shared.beginBackgroundTask()
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        // Not if it was opened again in the meantime.
+        if UIApplication.shared.applicationState == .background { exit(0) }
+        UIApplication.shared.endBackgroundTask(task)
         #endif
     }
 }
