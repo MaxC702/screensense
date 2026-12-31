@@ -32,6 +32,37 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--give-break") { giveBreak() }
+        #endif
         return true
     }
+
+    #if DEBUG
+    /// For testing on a phone, started from the Mac: gives one used break back
+    /// and ends the wait between breaks. The saved files cannot be reached from
+    /// outside the app. Does nothing during a break or a study session.
+    private func giveBreak() {
+        let now = Date.now
+        let before = BreakStore.loadState(now: now)
+        let allowed = !before.isOnBreak(now: now) && !before.isStudying(now: now)
+        if allowed {
+            BreakStore.mutate(now: now) { state in
+                state.breaksUsed = max(0, state.breaksUsed - 1)
+                state.cooldownUntil = nil
+            }
+            // Redraws the block screen, which iOS keeps a copy of.
+            if before.blockingEnabled { ShieldController.applyShield(source: "app/give-break") }
+        }
+        // The one folder of the App Group the Mac can read, to check the result.
+        let after = BreakStore.loadState(now: now)
+        let left = after.breaksRemaining(limit: BreakStore.loadSettings().breaksPerDay)
+        let period = BlockCalendar.load().period(at: now)
+        let result = "changed=\(allowed) used=\(before.breaksUsed)->\(after.breaksUsed) left=\(left) "
+            + "waiting=\(after.isCoolingDown(now: now)) blockUntil=\(period.map { "\($0.end)" } ?? "none") at=\(now)"
+        if let folder = BreakStore.containerURL?.appendingPathComponent("Library/Caches") {
+            try? result.write(to: folder.appendingPathComponent("give-break.txt"), atomically: true, encoding: .utf8)
+        }
+    }
+    #endif
 }
