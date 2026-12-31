@@ -57,6 +57,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var now: Date = .now
 
     private var ticker: AnyCancellable?
+    private var edgeTimer: Timer?
+    @Published private(set) var blockCalendar = BlockCalendar.load()
 
     init() {
         state = BreakStore.loadState()
@@ -544,7 +546,7 @@ final class AppModel: ObservableObject {
     var minutesToNextLevel: Int? { StreakLevel.minutesToNextLevel(from: settings) }
     var isCoolingDown: Bool { state.isCoolingDown(now: now) }
     var breaksRemaining: Int { state.breaksRemaining(limit: settings.breaksPerDay) }
-    var canStartBreak: Bool { breaksRemaining > 0 && !isCoolingDown && !isStudying && state.blockingEnabled }
+    var canStartBreak: Bool { breaksRemaining > 0 && !isCoolingDown && !isStudying && blockPeriod == nil && state.blockingEnabled }
 
     var isStudying: Bool { state.isStudying(now: now) }
 
@@ -578,7 +580,10 @@ final class AppModel: ObservableObject {
     /// How much of the running break is left, 0...1, for the ring on the home
     /// screen. Zero when no break is running, which draws no arc at all.
     var breakProgress: Double {
-        let total = Double(settings.breakMinutes * 60)
+        // From its real start: a calendar block can make a break shorter.
+        let total = state.breakStartedAt.flatMap { start in
+            state.breakEndsAt?.timeIntervalSince(start)
+        } ?? Double(settings.breakMinutes * 60)
         guard total > 0 else { return 0 }
         return min(1, max(0, state.remainingBreakSeconds(now: now) / total))
     }
@@ -609,6 +614,7 @@ final class AppModel: ObservableObject {
         selection = BreakStore.loadSelection()
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
         finishedSession = JournalStore.loadPending()
+        blockCalendar = BlockCalendar.load()
         now = .now
         // A finished session is asked about first; the end-of-day question
         // waits until that sheet is gone.
@@ -622,10 +628,28 @@ final class AppModel: ObservableObject {
             }
         }
         updateTicker()
+        watchCalendar()
         // Even if nothing changed here: a break started from the block screen
         // may not have reached the widget, and a fresh launch has no older
         // state to compare against.
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Redraws around the next calendar block's start or end with the app open.
+    private func watchCalendar() {
+        edgeTimer?.invalidate()
+        edgeTimer = nil
+        guard let edge = blockCalendar.nextEdge(after: .now) else { return }
+        // Before a block starts, too: when a break would first be cut short by
+        // it, and when it is too late to start one.
+        let moments = [TimeInterval(settings.breakMinutes * 60), BlockCalendar.shortestBreak, 0]
+            .map { edge.addingTimeInterval(0.5 - $0) }
+        guard let fire = moments.first(where: { $0 > .now }) else { return }
+        let timer = Timer(fire: fire, interval: 0, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        edgeTimer = timer
     }
 
     /// Runs while either countdown is live — the break, or the cooldown that
@@ -665,6 +689,61 @@ final class AppModel: ObservableObject {
                     self.ticker = nil
                 }
             }
+    }
+
+    // MARK: - Calendar
+
+    /// The calendar block stopping breaks right now.
+    var blockPeriod: BlockCalendar.Period? { blockCalendar.period(at: now) }
+
+    /// When a break is next possible, counting the wait and the calendar.
+    var nextBreakTime: Date {
+        blockCalendar.firstFreeTime(from: max(blockPeriod?.end ?? now, state.cooldownUntil ?? now))
+    }
+
+    /// When a break started now would be cut short by a block; `nil` if it
+    /// would run its full length.
+    var shortenedBreakEnd: Date? {
+        let full = now.addingTimeInterval(TimeInterval(settings.breakMinutes * 60))
+        guard let end = blockCalendar.breakEnd(from: now, minutes: settings.breakMinutes), end < full else { return nil }
+        return end
+    }
+
+    /// Adds the block, or replaces the one with the same id.
+    func saveBlock(_ block: CalendarBlock) {
+        var block = block
+        block.title = String(block.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(CalendarBlock.titleLimit))
+        changeBlocks { blocks in
+            if let index = blocks.firstIndex(where: { $0.id == block.id }) {
+                blocks[index] = block
+            } else {
+                blocks.append(block)
+            }
+        }
+    }
+
+    func deleteBlock(_ block: CalendarBlock) {
+        changeBlocks { $0.removeAll { $0.id == block.id } }
+    }
+
+    /// Takes a block off one day. One that is only on that day is deleted.
+    func skipBlock(_ block: CalendarBlock, on day: String) {
+        changeBlocks { blocks in
+            guard let index = blocks.firstIndex(where: { $0.id == block.id }) else { return }
+            if blocks[index].weekdays.isEmpty {
+                blocks.remove(at: index)
+            } else {
+                blocks[index].skippedDays.insert(day)
+            }
+        }
+    }
+
+    private func changeBlocks(_ body: (inout [CalendarBlock]) -> Void) {
+        var blocks = BreakStore.loadCalendar()
+        body(&blocks)
+        BreakStore.saveCalendar(blocks)
+        BreakEngine.calendarChanged()
+        refresh()
     }
 
     // MARK: - Actions

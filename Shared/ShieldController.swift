@@ -25,6 +25,9 @@ extension DeviceActivityName {
 
     /// The same trick as `breakEnd`, for the end of a study session.
     static let studyEnd = Self("screenblock.studyEnd")
+
+    /// The same again, for the next time a calendar block starts or ends.
+    static let calendarEdge = Self("screenblock.calendarEdge")
 }
 
 extension DeviceActivityEvent.Name {

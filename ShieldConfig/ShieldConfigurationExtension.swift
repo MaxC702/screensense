@@ -46,12 +46,13 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     /// sleep cue at 22:00 and as a non sequitur at 14:00, so before 21:00 the
     /// spent budget gets a lock instead — same message, no implication that the
     /// user should be in bed.
-    private static func symbol(studying: Bool, coolingDown: Bool, hasBreaks: Bool, wording: SessionWording, now: Date = .now) -> String {
+    private static func symbol(studying: Bool, inBlock: Bool, coolingDown: Bool, hasBreaks: Bool, wording: SessionWording, now: Date = .now) -> String {
         if studying { return wording.sessionSymbol }
         if !hasBreaks {
             let hour = Calendar.current.component(.hour, from: now)
             return hour >= 21 ? "moon.zzz.fill" : "lock.fill"
         }
+        if inBlock { return "calendar" }
         return coolingDown ? "hourglass" : "hand.raised.fill"
     }
 
@@ -76,7 +77,11 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         let onBreak = state.isOnBreak()
         let coolingDown = onBreak || state.isCoolingDown()
         let hasBreaks = remaining > 0
-        let canStart = hasBreaks && !coolingDown && !studying
+        // A block in the calendar, judged at the moment the screen will be seen.
+        let calendar = BlockCalendar.load()
+        let seenAt = onBreak ? (state.breakEndsAt ?? .now) : .now
+        let period = calendar.period(at: seenAt)
+        let canStart = hasBreaks && !coolingDown && !studying && period == nil
 
         // The title carries the same distinction as the button. "Not right now"
         // is a *wait* — it only makes sense while the cooldown is running, when
@@ -110,11 +115,21 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             let time = end.formatted(date: .omitted, time: .shortened)
             title = wording.running
             subtitle = "Session ends at \(time). Breaks are off until then."
-            primaryLabel = hasBreaks ? "Next break after \(time)" : "Session ends at \(time)"
+            primaryLabel = hasBreaks && period == nil ? "Next break after \(time)" : "Session ends at \(time)"
         } else if !hasBreaks {
             title = "Done for today"
             subtitle = "No breaks left."
             primaryLabel = nil
+        } else if let period {
+            // Has a button for the same reason a session does: tapping it after
+            // the block has ended starts a break.
+            let cooledDown = onBreak
+                ? seenAt.addingTimeInterval(TimeInterval(BreakRules.clampCooldownMinutes(settings.cooldownMinutes) * 60))
+                : (state.cooldownUntil ?? seenAt)
+            let next = calendar.firstFreeTime(from: max(period.end, cooledDown))
+            title = "Not right now"
+            subtitle = "\(period.name) until \(period.end.blockTimeText()). Breaks are off until then."
+            primaryLabel = "Next break at \(next.blockTimeText())"
         } else if coolingDown {
             // A time rather than a wait: this screen is drawn once and cannot
             // tick, so "in 5 minutes" is only true when drawn, while the time
@@ -126,12 +141,17 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
                 : state.cooldownUntil
             title = "Not right now"
             subtitle = "\(remaining) of \(settings.breaksPerDay) breaks left today."
-            primaryLabel = next.map { "Next break at \($0.formatted(date: .omitted, time: .shortened))" }
+            primaryLabel = next.map { "Next break at \(calendar.firstFreeTime(from: $0).blockTimeText())" }
                 ?? "Next break soon"
         } else {
             title = "You blocked this"
             subtitle = "\(remaining) of \(settings.breaksPerDay) breaks left today."
-            primaryLabel = "Take \(Self.article(for: minutes)) \(minutes)-minute break"
+            // Shorter if a block in the calendar is about to start.
+            let full = seenAt.addingTimeInterval(TimeInterval(minutes * 60))
+            let end = calendar.breakEnd(from: seenAt, minutes: minutes) ?? full
+            primaryLabel = end < full
+                ? "Take a break until \(end.blockTimeText())"
+                : "Take \(Self.article(for: minutes)) \(minutes)-minute break"
         }
 
         // Recorded so Diagnostics can tell the two failure modes apart: a stale
@@ -143,7 +163,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         // read the App Group but not write to it, so it never reaches the file
         // Diagnostics reads — `log collect` from a Mac is the way to see it.
         BreakLog.record(
-            "shield drawn: \(remaining) of \(settings.breaksPerDay) left, cooling down: \(coolingDown), studying: \(studying), on break: \(onBreak)",
+            "shield drawn: \(remaining) of \(settings.breaksPerDay) left, cooling down: \(coolingDown), studying: \(studying), in a block: \(period != nil), on break: \(onBreak)",
             source: "shield"
         )
 
@@ -152,7 +172,7 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             // The app's `Theme` palette, which this target cannot import: the
             // page, paper-white ink, and the primary button drawn in that ink.
             backgroundColor: UIColor(red: 0.059, green: 0.059, blue: 0.055, alpha: 0.93),
-            icon: UIImage(systemName: Self.symbol(studying: studying, coolingDown: coolingDown, hasBreaks: hasBreaks, wording: wording)),
+            icon: UIImage(systemName: Self.symbol(studying: studying, inBlock: period != nil, coolingDown: coolingDown, hasBreaks: hasBreaks, wording: wording)),
             title: ShieldConfiguration.Label(
                 text: title,
                 color: Self.ink

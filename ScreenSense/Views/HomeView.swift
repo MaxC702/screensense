@@ -29,7 +29,6 @@ struct HomeView: View {
                     studySection
                 }
 
-                footnote
                 buildStamp
             }
             .padding(.horizontal, 24)
@@ -312,8 +311,10 @@ struct HomeView: View {
                 startBreakButton
                 if model.breaksRemaining == 0 {
                     caption("Breaks reset at midnight.")
-                } else if model.isCoolingDown {
-                    caption("Breaks are spaced out so you can't take them back to back.")
+                } else if let period = model.blockPeriod {
+                    caption("\(period.name) until \(period.end.blockTimeText()). Breaks are off until then.")
+                } else if model.isCoolingDown, model.nextBreakTime != model.state.cooldownUntil {
+                    caption("The wait between breaks runs into a block in your calendar.")
                 }
             }
         }
@@ -344,8 +345,14 @@ struct HomeView: View {
         if model.breaksRemaining == 0 {
             return "No breaks left today"
         }
+        if model.blockPeriod != nil || (model.isCoolingDown && model.nextBreakTime != model.state.cooldownUntil) {
+            return "Next break at \(model.nextBreakTime.blockTimeText())"
+        }
         if model.isCoolingDown {
             return "Next break in \(model.cooldownText)"
+        }
+        if let end = model.shortenedBreakEnd {
+            return "Start break until \(end.blockTimeText())"
         }
         return "Start \(model.settings.breakMinutes)-minute break"
     }
@@ -502,15 +509,6 @@ struct HomeView: View {
 
     // MARK: - Footer
 
-    private var footnote: some View {
-        Text("Breaks reset at midnight. You can start one straight from the block screen without opening ScreenSense. What's blocked, and whether blocking is on at all, live in Settings.")
-            .font(.system(size: 12))
-            .lineSpacing(2)
-            .foregroundColor(Theme.faint)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 48)
-    }
-
     /// Which build is actually on the phone.
     ///
     /// Reinstalling over an app that is already installed gives no other signal
@@ -525,6 +523,6 @@ struct HomeView: View {
         return Text("v\(version) (\(build))")
             .font(.system(size: 12).monospacedDigit())
             .foregroundColor(Theme.faint.opacity(0.7))
-            .padding(.top, 12)
+            .padding(.top, 48)
     }
 }

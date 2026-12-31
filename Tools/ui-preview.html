@@ -226,7 +226,7 @@ function home(o){
       ${o.onBreak
         ? `<div class="btn frost">End break now</div>`
         : `<div class="btn ${o.canStart?'white':'off'}">${o.startLabel}</div>
-           ${o.coolingDown?`<div class="cap" style="text-align:center">Breaks are spaced out so you can't take them back to back.</div>`:''}`}
+           `}
     </div>
 
     ${o.onBreak?'':`
@@ -239,7 +239,6 @@ function home(o){
       <div class="row"><span class="lbl">Wait between breaks</span><span class="val">${o.cooldown} min</span></div>
     </div>`}
 
-    <div class="foot">Breaks reset at midnight. Tap the gear to change how many you get and how long they last. You can also start one straight from the block screen without opening ScreenSense.</div>
     <div class="foot" style="font-size:10px">v1.0 (2)</div>
   </div></div></div>`;
 }

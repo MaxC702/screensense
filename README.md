@@ -207,6 +207,13 @@ or delete any entry, and export all of them as text.
 If you told the app you're a student, this tab is called **Log** and the week is also split
 by class. For everyone else it's called **Journal**.
 
+## The calendar
+
+The Calendar tab shows a day, 3 days, a week or a month. Tap or hold a time to add a block, such as
+class from 3 to 6 PM, once or every week on the days you pick. Your apps are blocked outside
+blocks too; during one you can't take a break at all. A break that would run into a block
+ends when the block starts.
+
 ## Privacy
 
 ScreenSense never learns which apps you blocked. `FamilyControls` returns opaque,
@@ -225,6 +232,7 @@ Shared/                   Compiled into all five targets
   AppIdentifiers.swift    App Group plumbing
   BreakState.swift        Hard limits + state model + daily rollover
   BreakSettings.swift     User-chosen breaks/day and break length
+  BlockCalendar.swift     Calendar blocks, and when they stop a break
   BreakStore.swift        App Group persistence
   ShieldController.swift  The only writer of shield tokens
   BreakEngine.swift       start / end / reconcile a break
