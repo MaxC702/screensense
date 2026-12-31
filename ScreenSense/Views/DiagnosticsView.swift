@@ -11,8 +11,6 @@ struct DiagnosticsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var entries: [BreakLog.Entry] = []
     @AppStorage(OnboardingKeys.completed) private var onboarded = true
-    /// When the test notification is due, once its button has been tapped.
-    @State private var testSendsAt: Date?
     @State private var notificationsDenied = false
 
     var body: some View {
@@ -20,32 +18,22 @@ struct DiagnosticsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle("Diagnostics")
 
-                // Clears today's answer and sends the real notification in 10
-                // seconds, to test the whole path from the notification.
-                // Counts down after a tap, so it is clear the tap registered.
-                TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                    let left = testSendsAt.map { Int($0.timeIntervalSince(context.date).rounded(.up)) } ?? 0
-                    Button(left > 0 ? "Sending in \(left) s. Close the app now." : "Send end-of-day notification in 10 s") {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        testSendsAt = .now.addingTimeInterval(10)
-                        Task {
-                            await DailyQuestion.sendTest()
-                            notificationsDenied = await DailyQuestion.notificationsDenied()
-                            if notificationsDenied { testSendsAt = nil }
-                        }
-                    }
-                    .buttonStyle(PillButtonStyle(kind: .primary))
-                    .disabled(left > 0)
+                // Clears today's answer and sends the real notification, to test
+                // the whole path from the notification.
+                TestNotificationButton(title: "Send end-of-day notification", seconds: 10, kind: .primary) {
+                    await DailyQuestion.sendTest()
+                    notificationsDenied = await DailyQuestion.notificationsDenied()
+                    return !notificationsDenied
                 }
                 .padding(.bottom, 8)
 
                 // Also clears today's count, so the next Close sends one too.
-                Button("Send block screen notification in 5 s") {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                TestNotificationButton(title: "Send block screen notification", seconds: 5, kind: .secondary) {
                     BreakStore.saveNudges([])
-                    UNUserNotificationCenter.current().add(BlockScreenNudge.request(after: 5))
+                    try? await UNUserNotificationCenter.current().add(BlockScreenNudge.request(after: 5))
+                    notificationsDenied = await DailyQuestion.notificationsDenied()
+                    return !notificationsDenied
                 }
-                .buttonStyle(PillButtonStyle(kind: .secondary))
                 .padding(.bottom, notificationsDenied ? 8 : 24)
 
                 if notificationsDenied {
@@ -115,5 +103,47 @@ struct DiagnosticsView: View {
         .overlay(alignment: .top) {
             if showsTime { Rule() }
         }
+    }
+}
+
+/// Sends a test notification, counts down to it so it is clear the tap
+/// registered, then goes to the Home Screen, where the notification will show.
+private struct TestNotificationButton: View {
+    let title: String
+    let seconds: Int
+    let kind: PillButtonStyle.Kind
+    /// Schedules the notification. Returns false if it can't be shown, which
+    /// stops the countdown.
+    let send: () async -> Bool
+
+    @State private var sendsAt: Date?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let left = sendsAt.map { Int($0.timeIntervalSince(context.date).rounded(.up)) } ?? 0
+            Button(left > 0 ? "Sending in \(left) s" : "\(title) in \(seconds) s") {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                sendsAt = .now.addingTimeInterval(TimeInterval(seconds))
+                Task {
+                    guard await send() else {
+                        sendsAt = nil
+                        return
+                    }
+                    // Long enough to see the countdown start.
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    goToHomeScreen()
+                }
+            }
+            .buttonStyle(PillButtonStyle(kind: kind))
+            .disabled(left > 0)
+        }
+    }
+
+    /// iOS has no public way to do this, and App Review rejects private ones,
+    /// so it is only in debug builds, like the screen itself.
+    private func goToHomeScreen() {
+        #if DEBUG
+        UIApplication.shared.perform(NSSelectorFromString("suspend"))
+        #endif
     }
 }
