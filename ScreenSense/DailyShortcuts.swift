@@ -26,6 +26,12 @@ struct DailyShortcut: Identifiable, Equatable {
         DailyShortcut(activity: "sleep", title: "Sleep", phrase: "Got more sleep"),
     ]
 
+    /// The same activity written as its title: "Reading", not "Read". For a
+    /// question about now, where "Went to the gym" has not happened yet.
+    var asTitle: DailyShortcut {
+        DailyShortcut(activity: activity, title: title, phrase: title, isOwn: true)
+    }
+
     static let titleLimit = 30
 
     /// The shortcut with this title: one of the above, or one of the user's own.
@@ -55,7 +61,7 @@ struct DailyShortcut: Identifiable, Equatable {
         let ranked = all.enumerated().map { index, shortcut in
             (
                 shortcut: shortcut,
-                uses: pastAnswers.filter { shortcut.isIn($0) }.count,
+                uses: pastAnswers.filter { shortcut.isIn($0) || shortcut.asTitle.isIn($0) }.count,
                 picked: activities.contains(shortcut.activity),
                 index: index
             )

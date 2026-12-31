@@ -58,7 +58,8 @@ struct SettingsView: View {
                 SectionLabel(model.wording.logName).padding(.top, 40)
                 RuledList {
                     dailyQuestionRow
-                    if model.dailyQuestionOn { shortcutsRow }
+                    afterBlockScreenRow
+                    if model.dailyQuestionOn || model.settings.asksAfterBlockScreen { shortcutsRow }
                 }
 
                 #if DEBUG
@@ -470,6 +471,24 @@ struct SettingsView: View {
         }
         .ruledRow()
         .task { notificationsDenied = await DailyQuestion.notificationsDenied() }
+    }
+
+    private var afterBlockScreenRow: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: Binding(
+                get: { model.settings.asksAfterBlockScreen },
+                set: { model.setAsksAfterBlockScreen($0) }
+            )) {
+                rowTitle("Ask after the block screen", "When you tap Close, a notification asks what you're doing instead. At most \(BlockScreenNudge.maxPerDay) a day, 2 hours apart, and none from 10 PM to 7 AM.")
+            }
+            .toggleStyle(InkToggleStyle())
+
+            // Said once: the question above has its own version of this.
+            if model.settings.asksAfterBlockScreen, !model.dailyQuestionOn, notificationsDenied {
+                note("Notifications are off for ScreenSense, so this can't be sent. You can turn them on in the iPhone Settings app.")
+            }
+        }
+        .ruledRow()
     }
 
     private var shortcutsRow: some View {

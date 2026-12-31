@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The activities offered on the end-of-day question, to add to, remove from
-/// and put in order. Opened from the question itself and from Settings.
+/// The activities offered when ScreenSense asks what you did, to add to, remove from
+/// and put in order. Opened from the questions themselves and from Settings.
 ///
 /// Every change is saved as it is made. Until the first one the app does the
 /// picking, and the list shows what it picked.
@@ -32,7 +32,7 @@ struct ShortcutsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScreenTitle("Shortcuts")
-            Text("Tap one on the end-of-day question to add it to your answer.")
+            Text("Tap one when ScreenSense asks what you did, and it's added to your answer.")
                 .font(.system(size: 15))
                 .foregroundColor(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)

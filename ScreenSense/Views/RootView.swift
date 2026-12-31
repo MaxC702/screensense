@@ -16,14 +16,17 @@ struct RootView: View {
     }
 
     /// What the app is asking about, if anything. A finished session comes
-    /// first, then the end-of-day question.
+    /// first, then the question from the block screen's notification, then the
+    /// end-of-day question.
     private enum Prompt: Identifiable {
         case finished(FinishedSession)
+        case instead
         case daily
 
         var id: String {
             switch self {
             case .finished(let session): return "finished-\(session.endedAt.timeIntervalSince1970)"
+            case .instead: return "instead"
             case .daily: return "daily"
             }
         }
@@ -35,6 +38,7 @@ struct RootView: View {
         Binding(
             get: {
                 if let session = model.finishedSession { return .finished(session) }
+                if model.isAskingInstead { return .instead }
                 return model.isAskingDailyQuestion ? .daily : nil
             },
             set: { _ in }
@@ -82,6 +86,8 @@ struct RootView: View {
                     switch prompt {
                     case .finished(let session):
                         JournalEntrySheet(mode: .finished(session)).environmentObject(model)
+                    case .instead:
+                        JournalEntrySheet(mode: .instead).environmentObject(model)
                     case .daily:
                         JournalEntrySheet(mode: .daily).environmentObject(model)
                     }
