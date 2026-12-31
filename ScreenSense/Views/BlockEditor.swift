@@ -178,14 +178,17 @@ struct BlockEditor: View {
         )
     }
 
-    /// Moving the start moves the end with it, so the block keeps its length.
+    /// The end stays where it is, unless the start is moved past it. That would
+    /// turn a morning block into one that runs until the next day, so the end
+    /// goes to an hour after the start instead.
     private var startBinding: Binding<Date> {
         Binding(
             get: { Self.time(block.startMinute) },
             set: { date in
-                let day = 24 * 60
                 let new = Self.minute(of: date)
-                block.endMinute = ((block.endMinute + new - block.startMinute) % day + day) % day
+                if new == block.endMinute || (new > block.endMinute && !block.endsNextDay) {
+                    block.endMinute = (new + 60) % (24 * 60)
+                }
                 block.startMinute = new
             }
         )
