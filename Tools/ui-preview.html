@@ -226,7 +226,7 @@ function home(o){
       ${o.onBreak
         ? `<div class="btn frost">End break now</div>`
         : `<div class="btn ${o.canStart?'white':'off'}">${o.startLabel}</div>
-           ${o.coolingDown?`<div class="cap" style="text-align:center">Breaks are spaced out so you can't take them back to back.</div>`:''}`}
+           `}
     </div>
 
     ${o.onBreak?'':`
