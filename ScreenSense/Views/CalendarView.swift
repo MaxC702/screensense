@@ -23,6 +23,7 @@ struct CalendarView: View {
     /// Any time on the first day shown, or in the week or month shown.
     @State private var anchor = Date.now
     @State private var editing: BlockDraft?
+    @State private var importing: ImportView.From?
 
     private var calendar: Calendar { .current }
 
@@ -31,6 +32,15 @@ struct CalendarView: View {
             header
             spanPicker
             if let note { noteText(note) }
+            if model.blockCalendar.blocks.isEmpty {
+                VStack(spacing: 8) {
+                    Button("Import from Google Calendar") { importing = .google }
+                    Button("Import from iPhone Calendar") { importing = .iPhone }
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
+            }
 
             if span == .month {
                 MonthGrid(month: anchor, blocks: model.blockCalendar) { day in
@@ -54,6 +64,7 @@ struct CalendarView: View {
         .sheet(item: $editing) { draft in
             BlockEditor(draft: draft).environmentObject(model)
         }
+        .sheet(item: $importing) { ImportView(from: $0).environmentObject(model) }
     }
 
     // MARK: - Header
@@ -75,12 +86,14 @@ struct CalendarView: View {
             }
             iconButton("chevron.left", "Earlier") { move(-1) }
             iconButton("chevron.right", "Later") { move(1) }
-            iconButton("plus", "Add block") {
-                // The next full hour today, or 9 AM on another day.
-                let day = isShowingToday ? Date.now : (days.first ?? anchor)
-                let hour = isShowingToday ? min(calendar.component(.hour, from: .now) + 1, 23) : 9
-                editing = .new(on: day, minute: hour * 60)
+            Menu {
+                Button("New block", systemImage: "plus", action: addBlock)
+                Button("Import from Google Calendar", systemImage: "calendar") { importing = .google }
+                Button("Import from iPhone Calendar", systemImage: "calendar") { importing = .iPhone }
+            } label: {
+                icon("plus")
             }
+            .accessibilityLabel("Add")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 24)
@@ -89,14 +102,23 @@ struct CalendarView: View {
     }
 
     private func iconButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17))
-                .foregroundColor(Theme.muted)
-                .frame(width: 36, height: 40)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(label)
+        Button(action: action) { icon(symbol) }
+            .accessibilityLabel(label)
+    }
+
+    private func icon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17))
+            .foregroundColor(Theme.muted)
+            .frame(width: 36, height: 40)
+            .contentShape(Rectangle())
+    }
+
+    private func addBlock() {
+        // The next full hour today, or 9 AM on another day.
+        let day = isShowingToday ? Date.now : (days.first ?? anchor)
+        let hour = isShowingToday ? min(calendar.component(.hour, from: .now) + 1, 23) : 9
+        editing = .new(on: day, minute: hour * 60)
     }
 
     private var title: String {

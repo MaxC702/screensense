@@ -79,7 +79,7 @@ struct BlockEditor: View {
 
             SectionLabel("Repeat every week on")
             HStack(spacing: 6) {
-                ForEach(orderedWeekdays, id: \.self) { weekday in
+                ForEach(CalendarBlock.orderedWeekdays, id: \.self) { weekday in
                     ChoiceChip(
                         title: calendar.veryShortStandaloneWeekdaySymbols[weekday - 1],
                         selected: block.weekdays.contains(weekday),
@@ -110,17 +110,13 @@ struct BlockEditor: View {
             .ruledRow(padding: 10)
     }
 
-    /// From the calendar's first day of the week.
-    private var orderedWeekdays: [Int] {
-        (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 }
-    }
 
     private var footnote: String {
         if block.endsBeforeStart {
             return (block.startMinute == block.endMinute ? "The end is the same as the start." : "The end is before the start.")
                 + " Change one of them to save. A block that runs past midnight can be up to 12 hours long."
         }
-        var text = summary(of: block) + "."
+        var text = block.timeSummary + "."
         let covers = BlockCalendar(blocks: [block])
         if covers.occurrences(from: .now, to: .now.addingTimeInterval(1)).first != nil {
             if draft.isNew { text += " This starts as soon as you save it." }
@@ -131,37 +127,12 @@ struct BlockEditor: View {
     }
 
     private var hasPassed: Bool {
-        guard block.weekdays.isEmpty, let day = Self.date(from: block.day) else { return false }
+        guard block.weekdays.isEmpty, let day = CalendarBlock.date(from: block.day) else { return false }
         let last = calendar.date(byAdding: .day, value: 2, to: day) ?? day
         return BlockCalendar(blocks: [block]).occurrences(from: day, to: last).allSatisfy { $0.end <= .now }
     }
 
-    /// "3:00 PM to 6:00 PM every Mon, Wed" and so on.
-    private func summary(of block: CalendarBlock) -> String {
-        let end = Self.time(block.endMinute).formatted(date: .omitted, time: .shortened)
-        var text = "\(Self.time(block.startMinute).formatted(date: .omitted, time: .shortened)) to \(end)"
-        if block.endsNextDay { text += " the next day" }
-        if block.weekdays.count == 7 {
-            text += ", every day"
-        } else if !block.weekdays.isEmpty {
-            let names = orderedWeekdays.filter(block.weekdays.contains).map { calendar.shortStandaloneWeekdaySymbols[$0 - 1] }
-            text += ", every " + names.formatted(.list(type: .and, width: .narrow))
-        }
-        return text
-    }
-
     // MARK: - Dates
-
-    private static func date(from key: String) -> Date? {
-        let parts = key.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
-    }
-
-    /// On a fixed day without a clock change, since only the time is used.
-    private static func time(_ minute: Int) -> Date {
-        Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: minute / 60, minute: minute % 60)) ?? .now
-    }
 
     private static func minute(of date: Date) -> Int {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
@@ -170,14 +141,17 @@ struct BlockEditor: View {
 
     private var dayBinding: Binding<Date> {
         Binding(
-            get: { Self.date(from: block.day) ?? .now },
-            set: { block.day = BreakState.dayKey(for: $0) }
+            get: { CalendarBlock.date(from: block.day) ?? .now },
+            set: {
+                block.day = BreakState.dayKey(for: $0)
+                if let last = block.lastDay, last < block.day { block.lastDay = nil }
+            }
         )
     }
 
     private func minuteBinding(_ path: WritableKeyPath<CalendarBlock, Int>) -> Binding<Date> {
         Binding(
-            get: { Self.time(block[keyPath: path]) },
+            get: { CalendarBlock.time(block[keyPath: path]) },
             set: { block[keyPath: path] = Self.minute(of: $0) }
         )
     }
@@ -187,7 +161,7 @@ struct BlockEditor: View {
     /// goes to an hour after the start instead.
     private var startBinding: Binding<Date> {
         Binding(
-            get: { Self.time(block.startMinute) },
+            get: { CalendarBlock.time(block.startMinute) },
             set: { date in
                 let old = block
                 block.startMinute = Self.minute(of: date)
@@ -238,6 +212,50 @@ struct BlockEditor: View {
     }
 
     private var tappedDayText: String {
-        Self.date(from: draft.day)?.formatted(.dateTime.weekday(.wide).month().day()) ?? "this day"
+        CalendarBlock.date(from: draft.day)?.formatted(.dateTime.weekday(.wide).month().day()) ?? "this day"
+    }
+}
+
+// MARK: - Text
+
+extension CalendarBlock {
+    /// "3:00 PM to 6:00 PM, every Mon, Wed" and so on.
+    var timeSummary: String {
+        let end = Self.time(endMinute).formatted(date: .omitted, time: .shortened)
+        var text = "\(Self.time(startMinute).formatted(date: .omitted, time: .shortened)) to \(end)"
+        if endsNextDay, endMinute != 0 { text += " the next day" }
+        if weekdays.count == 7 {
+            text += ", every day"
+        } else if !weekdays.isEmpty {
+            let names = Self.orderedWeekdays.filter(weekdays.contains)
+                .map { Calendar.current.shortStandaloneWeekdaySymbols[$0 - 1] }
+            text += ", every " + names.formatted(.list(type: .and, width: .narrow))
+        }
+        if !weekdays.isEmpty, let lastDay { text += ", until \(dayText(lastDay))" }
+        return text
+    }
+
+    /// "Tue, Jan 5", with the year if it is most of a year away.
+    func dayText(_ key: String) -> String {
+        guard let date = Self.date(from: key) else { return key }
+        let style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
+        let near = abs(date.timeIntervalSinceNow) < 300 * 24 * 60 * 60
+        return date.formatted(near ? style : style.year())
+    }
+
+    /// From the calendar's first day of the week.
+    static var orderedWeekdays: [Int] {
+        (0..<7).map { (Calendar.current.firstWeekday - 1 + $0) % 7 + 1 }
+    }
+
+    static func date(from key: String) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// On a fixed day without a clock change, since only the time is used.
+    static func time(_ minute: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: minute / 60, minute: minute % 60)) ?? .now
     }
 }

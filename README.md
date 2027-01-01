@@ -214,11 +214,19 @@ class from 3 to 6 PM, once or every week on the days you pick. Your apps are blo
 blocks too; during one you can't take a break at all. A break that would run into a block
 ends when the block starts.
 
+**+** then **Import from iPhone Calendar** adds events as blocks. **Import from Google Calendar**
+shows only Google's calendars, which the iPhone has once the account is added in Settings; if it
+isn't, the screen lists the steps. You pick the events. Weekly events become blocks that repeat.
+It is a copy, so import again after an event changes.
+
 ## Privacy
 
 ScreenSense never learns which apps you blocked. `FamilyControls` returns opaque,
 device-bound tokens — no bundle IDs, no names, nothing inspectable or loggable. All state
 lives in a local App Group container. There is no network code in this project.
+
+Events are only read from the iPhone's Calendar while the import screen is open, and only the
+ones you add are kept. ScreenSense never changes the calendar.
 
 Journal entries are kept on your phone and in its backups. Deleting ScreenSense deletes
 them, so export them first if you want to keep them.

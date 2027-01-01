@@ -29,6 +29,10 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>ScreenSense reads your events so you can pick which ones to add as blocks of time without breaks. It does not change your calendar.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>ScreenSense reads your events so you can pick which ones to add as blocks of time without breaks. It does not change your calendar.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
