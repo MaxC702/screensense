@@ -24,6 +24,8 @@ struct CalendarView: View {
     @State private var anchor = Date.now
     @State private var editing: BlockDraft?
     @State private var importing: ImportView.From?
+    @State private var reading = false
+    @State private var confirmingClear = false
 
     private var calendar: Calendar { .current }
 
@@ -34,6 +36,7 @@ struct CalendarView: View {
             if let note { noteText(note) }
             if model.blockCalendar.blocks.isEmpty {
                 VStack(spacing: 8) {
+                    Button("Add from a photo or text") { reading = true }
                     Button("Import from Google Calendar") { importing = .google }
                     Button("Import from iPhone Calendar") { importing = .iPhone }
                 }
@@ -64,6 +67,13 @@ struct CalendarView: View {
         .sheet(item: $editing) { draft in
             BlockEditor(draft: draft).environmentObject(model)
         }
+        .alert("Clear calendar?", isPresented: $confirmingClear) {
+            Button("Delete all blocks", role: .destructive) { model.clearCalendar() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes every block in ScreenSense. Your iPhone and Google calendars are not changed.")
+        }
+        .sheet(isPresented: $reading) { ScheduleView().environmentObject(model) }
         .sheet(item: $importing) { ImportView(from: $0).environmentObject(model) }
     }
 
@@ -88,8 +98,13 @@ struct CalendarView: View {
             iconButton("chevron.right", "Later") { move(1) }
             Menu {
                 Button("New block", systemImage: "plus", action: addBlock)
+                Button("Add from a photo or text", systemImage: "text.viewfinder") { reading = true }
                 Button("Import from Google Calendar", systemImage: "calendar") { importing = .google }
                 Button("Import from iPhone Calendar", systemImage: "calendar") { importing = .iPhone }
+                if !model.blockCalendar.blocks.isEmpty {
+                    Divider()
+                    Button("Clear calendar", systemImage: "trash", role: .destructive) { confirmingClear = true }
+                }
             } label: {
                 icon("plus")
             }
@@ -198,6 +213,7 @@ private struct TimeGrid: View {
     let onAdd: (Date, Int) -> Void
     let onOpen: (BlockOccurrence) -> Void
 
+    @State private var lastCount = 0
     private let hourHeight: CGFloat = 52
     private let gutter: CGFloat = 52
     private var calendar: Calendar { .current }
@@ -215,13 +231,31 @@ private struct TimeGrid: View {
                     .padding(.trailing, 12)
                     .padding(.vertical, 10)
                 }
-                // Opens a little before now rather than at midnight.
                 .onAppear {
-                    let hour = calendar.component(.hour, from: .now)
-                    proxy.scrollTo(max(0, min(hour - 2, 14)), anchor: .top)
+                    lastCount = blocks.blocks.count
+                    proxy.scrollTo(firstHour(blocks), anchor: .top)
+                }
+                .onChange(of: days) { _ in proxy.scrollTo(firstHour(blocks), anchor: .top) }
+                .onChange(of: blocks.blocks.count) { count in
+                    // Several at once were imported. One was added where the
+                    // user is already looking.
+                    if count > lastCount + 1 { proxy.scrollTo(firstHour(.load()), anchor: .top) }
+                    lastCount = count
                 }
             }
         }
+    }
+
+    /// The hour at the top of the screen: just above the earliest block on the
+    /// days shown, or a little before now if there is none.
+    private func firstHour(_ blocks: BlockCalendar) -> Int {
+        let starts = days.flatMap { day -> [Date] in
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
+            // One still going from the night before starts on the day before.
+            return blocks.occurrences(from: day, to: next).map(\.start).filter { $0 >= day }
+        }
+        if let hour = starts.map({ calendar.component(.hour, from: $0) }).min() { return max(0, hour - 1) }
+        return max(0, min(calendar.component(.hour, from: .now) - 2, 14))
     }
 
     private var dayHeaders: some View {
@@ -333,21 +367,34 @@ private struct TimeGrid: View {
         let width = max(0, (columnWidth - 3) / CGFloat(item.lanes) - 1)
         let time = "\(occurrence.start.blockTimeText(now: occurrence.start)) to \(occurrence.end.blockTimeText(now: occurrence.start))"
 
+        // The whole name, over as many lines as it needs. If the block is too
+        // short for that, it stops at the last line that fits.
+        let side: CGFloat = days.count > 3 ? 2 : 6
+        let textWidth = max(1, width - side * 2), room = height - 7
+        let font = Self.font(for: occurrence.block.name, size: days.count > 3 ? 10 : 12, width: textWidth)
+        let lines = max(1, (room / font.lineHeight).rounded(.down))
+        let needed = (occurrence.block.name as NSString).boundingRect(
+            with: CGSize(width: textWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+        ).height
+        let nameHeight = min(needed.rounded(.up), lines * font.lineHeight)
+
         return Button { onOpen(occurrence) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(occurrence.block.name)
-                    .font(.system(size: days.count > 3 ? 10 : 12, weight: .medium))
-                    .lineLimit(height > 40 && days.count <= 3 ? 2 : 1)
-                    .minimumScaleFactor(0.8)
-                if height > 40, days.count <= 3 {
+                    .font(Font(font))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: textWidth, height: nameHeight, alignment: .topLeading)
+                    .clipped()
+                if days.count <= 3, room - nameHeight >= 13 {
                     Text(time)
                         .font(.system(size: 10))
                         .opacity(0.7)
-                        .lineLimit(height > 70 ? 2 : 1)
+                        .lineLimit(room - nameHeight >= 26 ? 2 : 1)
                 }
             }
             .foregroundColor(running ? Theme.background : (past ? Theme.faint : Theme.foreground))
-            .padding(.horizontal, days.count > 3 ? 3 : 6)
+            .padding(.horizontal, side)
             .padding(.vertical, 3)
             .frame(width: width, height: height - 1, alignment: .topLeading)
             .background(running ? Theme.foreground : (past ? Theme.surface : Theme.raised), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -357,6 +404,16 @@ private struct TimeGrid: View {
         .buttonStyle(.plain)
         .offset(x: 2 + CGFloat(item.lane) * (width + 1), y: item.top)
         .accessibilityLabel("\(occurrence.block.name), \(time)")
+    }
+
+    /// A little smaller if that keeps the longest word on one line.
+    private static func font(for name: String, size: CGFloat, width: CGFloat) -> UIFont {
+        let words = name.split(whereSeparator: \.isWhitespace).map { String($0) as NSString }
+        for size in stride(from: size, through: 7.5, by: -0.5) {
+            let font = UIFont.systemFont(ofSize: size, weight: .medium)
+            if words.allSatisfy({ $0.size(withAttributes: [.font: font]).width <= width }) { return font }
+        }
+        return .systemFont(ofSize: size, weight: .medium)
     }
 
     // MARK: Layout
