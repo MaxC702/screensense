@@ -66,13 +66,13 @@ extension BreaksEntry {
         }
     }
 
-    /// What comes next, under the headline.
-    var detail: Text {
+    /// What comes next, under the headline. Nothing once the breaks are gone.
+    var detail: Text? {
         switch status {
         case .ready: return Text("\(breakMinutes) min each")
         case .coolingDown: return Text("Next in ") + countdown
         case .inBlock(let end): return Text("Next at \(end.blockTimeText(now: date))")
-        case .usedUp: return Text("Resets at midnight")
+        case .usedUp: return nil
         case .onBreak: return Text(breaksLeftText)
         case .inSession: return Text("No breaks until it ends")
         case .blockingOff: return Text("Turn it on in Settings")
@@ -154,10 +154,10 @@ private struct SmallBreaks: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var caption: Text {
+    private var caption: Text? {
         switch entry.status {
-        case .ready: return Text(entry.breaksLeft == 1 ? "break left" : "breaks left")
-        case .coolingDown, .inBlock, .usedUp: return entry.detail
+        case .ready, .usedUp: return Text(entry.breaksLeft == 1 ? "break left" : "breaks left")
+        case .coolingDown, .inBlock: return entry.detail
         case .onBreak: return Text("On a break")
         case .inSession: return Text(entry.sessionName)
         case .blockingOff: return Text("Blocking is off")
