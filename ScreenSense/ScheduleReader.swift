@@ -2,6 +2,11 @@ import Foundation
 import FoundationModels
 import os
 import Vision
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 
 /// An activity found in a photo or in what the user typed.
 struct FoundActivity: Equatable {
@@ -311,13 +316,17 @@ struct WeekGrid {
         var others: [String]
     }
 
-    /// `block` gives the top and bottom of the coloured block around some text.
-    func activities(block: (CGRect) -> (top: CGFloat, bottom: CGFloat)? = { _ in nil }) -> [FoundActivity] {
+    func activities(in pixels: PhotoPixels?) -> [FoundActivity] {
+        let block = { (box: CGRect) in pixels?.block(around: box) }
         var found: [FoundActivity] = []
         for (column, texts) in zip(columns, cells) {
-            for cell in Self.group(texts, rowOf: row) {
-                let names = cell.beforeTime.isEmpty ? cell.others.filter { !$0.contains(where: \.isNumber) } : cell.beforeTime
-                let title = names.isEmpty ? cell.others.first ?? "" : names.joined(separator: " ")
+            for cell in Self.group(texts, rowOf: row, block: block) {
+                let names = cell.beforeTime.isEmpty ? Self.withoutPlace(cell.others) : cell.beforeTime
+                var title = names.isEmpty ? cell.others.first ?? "" : SplitWords.join(names)
+                // A single letter on the last line is often not read at all.
+                if let last = cell.lines.last, cell.range == nil, pixels?.hasText(below: last.box) == true {
+                    title = SplitWords.finish(title)
+                }
                 // A page number, or the day of the month under a weekday.
                 // One letter is a speck, or part of something else.
                 guard title.filter(\.isLetter).count > 1, let range = cell.range ?? time(beside: cell.lines, block: block) else { continue }
@@ -333,18 +342,36 @@ struct WeekGrid {
         return found.sorted { ($0.start, $0.title) < ($1.start, $1.title) }
     }
 
+    /// Leaves out lines such as "Room 204", but not the number in "MATH 201".
+    private static func withoutPlace(_ lines: [String]) -> [String] {
+        lines.enumerated().filter { index, line in
+            index == 0 || !line.contains(where: \.isNumber)
+                || index == 1 && line.allSatisfy(\.isNumber) && lines[0].allSatisfy(\.isLetter)
+        }.map(\.element)
+    }
+
     /// Lines close together are one activity.
-    private static func group(_ texts: [PhotoText], rowOf: (PhotoText) -> Int?) -> [Cell] {
+    private static func group(
+        _ texts: [PhotoText], rowOf: (PhotoText) -> Int?, block: (CGRect) -> (top: CGFloat, bottom: CGFloat)?
+    ) -> [Cell] {
         var cells: [Cell] = []
+        /// The block that the last cell is in.
+        var inside: (top: CGFloat, bottom: CGFloat)?
         for text in texts {
             let time = ScheduleTime.find(in: text.text)
             let rest = ScheduleTime.clean(time?.rest ?? text.text)
             var joins = false
             if let last = cells.last, let line = last.lines.last {
-                joins = text.box.minY - line.box.maxY < 0.8 * min(line.box.height, text.box.height)
+                // A line of only "e" is lower than the others.
+                let isNear = inside.map { text.box.midY < $0.bottom }
+                    ?? (text.box.minY - line.box.maxY < 0.8 * min(line.box.height, text.box.height))
+                joins = isNear
                     && (time == nil || last.range == nil) && rowOf(line) == rowOf(text)
             }
-            if !joins { cells.append(Cell(lines: [], range: nil, beforeTime: [], others: [])) }
+            if !joins {
+                cells.append(Cell(lines: [], range: nil, beforeTime: [], others: []))
+                inside = rowOf(text) == nil ? block(text.box) : nil
+            }
             var cell = cells.removeLast()
             cell.lines.append(text)
             if let time {
@@ -429,18 +456,14 @@ struct PhotoPixels {
 
     private static func distance(_ a: [Int], _ b: [Int]) -> Int { zip(a, b).map { abs($0 - $1) }.max() ?? 0 }
 
-    /// The top and bottom, 0 to 1, of the block that the text is written at the
-    /// top of. `nil` if there is none.
-    func block(around box: CGRect) -> (top: CGFloat, bottom: CGFloat)? {
-        let line = box.height * CGFloat(height)
+    /// The colour behind some text, which is the most common one in its box, and
+    /// the places across the text to look at.
+    private func background(of box: CGRect) -> (colour: [Int], columns: [Int])? {
         let left = Int(box.minX * CGFloat(width)), right = Int(box.maxX * CGFloat(width))
-        let top = Int(box.minY * CGFloat(height)), bottom = Int(box.maxY * CGFloat(height))
-        guard line > 4, right - left > 4 else { return nil }
+        guard right - left > 4 else { return nil }
         let columns = Array(stride(from: left, through: right, by: max(1, (right - left) / 40)))
-
-        // Behind the text, the most common colour is the block's.
         var counts: [[Int]: (count: Int, sum: [Int])] = [:]
-        for y in stride(from: top, through: bottom, by: 2) {
+        for y in stride(from: Int(box.minY * CGFloat(height)), through: Int(box.maxY * CGFloat(height)), by: 2) {
             for x in columns {
                 let colour = colour(x, y)
                 var entry = counts[colour.map { $0 / 12 }] ?? (0, [0, 0, 0])
@@ -449,13 +472,38 @@ struct PhotoPixels {
                 counts[colour.map { $0 / 12 }] = entry
             }
         }
-        guard let most = counts.values.max(by: { $0.count < $1.count }) else { return nil }
-        let inside = most.sum.map { $0 / most.count }
+        return counts.values.max { $0.count < $1.count }.map { most in (most.sum.map { $0 / most.count }, columns) }
+    }
+
+    /// Whether there is another line of text under this one, in the same block.
+    func hasText(below box: CGRect) -> Bool {
+        guard let (inside, _) = background(of: box), Self.distance(inside, page) > 8 else { return false }
+        let line = box.height * CGFloat(height), left = Int(box.minX * CGFloat(width)), start = Int(box.maxY * CGFloat(height))
+        var marks = 0
+        for y in (start + Int(line * 0.1))...(start + Int(line * 1.1)) {
+            let row = (left...(left + Int(line * 0.8))).map { Self.distance(colour($0, y), inside) }
+            // Past the end of the block.
+            if row.filter({ $0 > 24 }).count * 10 > row.count * 9 { break }
+            marks += row.filter { $0 > 60 }.count
+        }
+        return Double(marks) > Double(line * line) * 0.03
+    }
+
+    /// The top and bottom, 0 to 1, of the block that the text is written at the
+    /// top of. `nil` if there is none.
+    func block(around box: CGRect) -> (top: CGFloat, bottom: CGFloat)? {
+        let line = box.height * CGFloat(height)
+        let top = Int(box.minY * CGFloat(height)), bottom = Int(box.maxY * CGFloat(height))
+        guard line > 4, let (inside, columns) = background(of: box) else { return nil }
         // Straight on the page, which would measure most of the day.
         guard Self.distance(inside, page) > 8 else { return nil }
 
+        // Just left of the text there are no letters, which can be the same
+        // colour as the page.
+        let side = max(0, (columns.first ?? 0) - max(2, Int(line * 0.12)))
+        let hasSide = Self.distance(colour(side, (top + bottom) / 2), inside) < 10
         func isInside(_ y: Int) -> Bool {
-            columns.filter { Self.distance(colour($0, y), inside) < 10 }.count * 10 >= columns.count * 3
+            hasSide && Self.distance(colour(side, y), inside) < 10 || columns.filter { Self.distance(colour($0, y), inside) < 10 }.count * 10 >= columns.count * 3
         }
         func isPage(_ y: Int) -> Bool {
             columns.filter { Self.distance(colour($0, y), page) < 14 }.count * 2 > columns.count
@@ -474,6 +522,81 @@ struct PhotoPixels {
         guard CGFloat(top - first) < line * 1.5, last < height - 2, CGFloat(last - first) > line * 1.05 else { return nil }
         return (CGFloat(first) / CGFloat(height), CGFloat(last + 1) / CGFloat(height))
     }
+}
+
+// MARK: - Words
+
+/// Puts back together words that a narrow block cut in two, such as "semin" and
+/// "ar". Two words on two lines stay two.
+enum SplitWords {
+    static func join(_ lines: [String]) -> String {
+        var result: [String] = []
+        for line in lines {
+            let words = line.split(separator: " ").map(String.init)
+            guard let next = words.first else { continue }
+            if let last = result.last, isOne(last, next) {
+                let start = last.hasSuffix("-") && isWord(last.dropLast() + next) ? String(last.dropLast()) : last
+                result[result.count - 1] = start + next
+                result += words.dropFirst()
+            } else {
+                result += words
+            }
+        }
+        return result.joined(separator: " ")
+    }
+
+    /// "lectur" as "lecture", when the end of it was not read.
+    static func finish(_ title: String) -> String {
+        var words = title.split(separator: " ").map(String.init)
+        guard let last = words.last, last.count > 3, last.allSatisfy(\.isLetter), !isWord(last) else { return title }
+        let endings = completions(of: last).filter {
+            $0.count > last.count && $0.count <= last.count + 2 && $0.lowercased().hasPrefix(last.lowercased())
+        }
+        guard let whole = endings.min(by: { $0.count < $1.count }) else { return title }
+        words[words.count - 1] = last + whole.dropFirst(last.count)
+        return words.joined(separator: " ")
+    }
+
+    private static func isOne(_ first: String, _ second: String) -> Bool {
+        // The rest of a word does not start with a capital, unless all of it is.
+        guard let end = first.last, let start = second.first, end.isLetter || end == "-", start.isLetter,
+              start.isLowercase || (first.count > 1 && first == first.uppercased()) else { return false }
+        if end == "-" { return true }
+        if isWord(first + second) { return true }
+        // A name or a shortened word that the dictionary does not have.
+        return !isWord(first) && !isWord(second) && start.isLowercase || second.count == 1 && !["a", "&"].contains(second)
+    }
+
+    #if canImport(UIKit)
+    private static let checker = UITextChecker()
+    private static let languages: [String] = {
+        let known = UITextChecker.availableLanguages
+        let own = Locale.preferredLanguages.compactMap { language in
+            known.first { $0 == language.replacingOccurrences(of: "-", with: "_") } ?? known.first { $0 == language.prefix(2) }
+        }
+        return Array(NSOrderedSet(array: own.prefix(2) + ["en_US"])) as? [String] ?? ["en_US"]
+    }()
+
+    private static func isWord(_ word: String) -> Bool {
+        let word = word.lowercased(), range = NSRange(location: 0, length: word.utf16.count)
+        return languages.contains {
+            checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: $0).location == NSNotFound
+        }
+    }
+
+    private static func completions(of word: String) -> [String] {
+        let word = word.lowercased(), range = NSRange(location: 0, length: word.utf16.count)
+        return languages.flatMap { checker.completions(forPartialWordRange: range, in: word, language: $0) ?? [] }
+    }
+    #else
+    private static func isWord(_ word: String) -> Bool {
+        NSSpellChecker.shared.checkSpelling(of: word.lowercased(), startingAt: 0, language: "en_US", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+    }
+
+    private static func completions(of word: String) -> [String] {
+        NSSpellChecker.shared.completions(forPartialWordRange: NSRange(location: 0, length: word.utf16.count), in: word.lowercased(), language: "en_US", inSpellDocumentWithTag: 0) ?? []
+    }
+    #endif
 }
 
 // MARK: - Lists
@@ -583,7 +706,7 @@ enum ScheduleReader {
         let lines = try await Task.detached(priority: .userInitiated) { try words(in: photo) }.value
         if let grid = WeekGrid(lines: lines) {
             let pixels = PhotoPixels(photo)
-            let found = grid.activities { pixels?.block(around: $0) }
+            let found = grid.activities(in: pixels)
             if !found.isEmpty { return found }
         }
         return try await read(text: rows(lines).joined(separator: "\n"), isPhoto: true)

@@ -367,21 +367,34 @@ private struct TimeGrid: View {
         let width = max(0, (columnWidth - 3) / CGFloat(item.lanes) - 1)
         let time = "\(occurrence.start.blockTimeText(now: occurrence.start)) to \(occurrence.end.blockTimeText(now: occurrence.start))"
 
+        // The whole name, over as many lines as it needs. If the block is too
+        // short for that, it stops at the last line that fits.
+        let side: CGFloat = days.count > 3 ? 2 : 6
+        let textWidth = max(1, width - side * 2), room = height - 7
+        let font = Self.font(for: occurrence.block.name, size: days.count > 3 ? 10 : 12, width: textWidth)
+        let lines = max(1, (room / font.lineHeight).rounded(.down))
+        let needed = (occurrence.block.name as NSString).boundingRect(
+            with: CGSize(width: textWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+        ).height
+        let nameHeight = min(needed.rounded(.up), lines * font.lineHeight)
+
         return Button { onOpen(occurrence) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(occurrence.block.name)
-                    .font(.system(size: days.count > 3 ? 10 : 12, weight: .medium))
-                    .lineLimit(height > 40 && days.count <= 3 ? 2 : 1)
-                    .minimumScaleFactor(0.8)
-                if height > 40, days.count <= 3 {
+                    .font(Font(font))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: textWidth, height: nameHeight, alignment: .topLeading)
+                    .clipped()
+                if days.count <= 3, room - nameHeight >= 13 {
                     Text(time)
                         .font(.system(size: 10))
                         .opacity(0.7)
-                        .lineLimit(height > 70 ? 2 : 1)
+                        .lineLimit(room - nameHeight >= 26 ? 2 : 1)
                 }
             }
             .foregroundColor(running ? Theme.background : (past ? Theme.faint : Theme.foreground))
-            .padding(.horizontal, days.count > 3 ? 3 : 6)
+            .padding(.horizontal, side)
             .padding(.vertical, 3)
             .frame(width: width, height: height - 1, alignment: .topLeading)
             .background(running ? Theme.foreground : (past ? Theme.surface : Theme.raised), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -391,6 +404,16 @@ private struct TimeGrid: View {
         .buttonStyle(.plain)
         .offset(x: 2 + CGFloat(item.lane) * (width + 1), y: item.top)
         .accessibilityLabel("\(occurrence.block.name), \(time)")
+    }
+
+    /// A little smaller if that keeps the longest word on one line.
+    private static func font(for name: String, size: CGFloat, width: CGFloat) -> UIFont {
+        let words = name.split(whereSeparator: \.isWhitespace).map { String($0) as NSString }
+        for size in stride(from: size, through: 7.5, by: -0.5) {
+            let font = UIFont.systemFont(ofSize: size, weight: .medium)
+            if words.allSatisfy({ $0.size(withAttributes: [.font: font]).width <= width }) { return font }
+        }
+        return .systemFont(ofSize: size, weight: .medium)
     }
 
     // MARK: Layout
