@@ -111,6 +111,7 @@ final class PhoneCalendar: ObservableObject {
         let color: Color
         /// Birthdays, and calendars someone else publishes, such as holidays.
         let isPublic: Bool
+        let isGoogle: Bool
     }
 
     enum Phase { case loading, denied, ready }
@@ -120,6 +121,8 @@ final class PhoneCalendar: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var sources: [Source] = []
     @Published private(set) var events: [PhoneEvent] = []
+    /// Whether a Google account is on the iPhone, even one with no events.
+    @Published private(set) var hasGoogle = false
     private(set) var readUntil = Date.now
     private let store = EKEventStore()
 
@@ -136,6 +139,7 @@ final class PhoneCalendar: ObservableObject {
         readUntil = end
         sources = found.sources
         events = found.events
+        hasGoogle = found.hasGoogle
         phase = .ready
     }
 
@@ -149,7 +153,7 @@ final class PhoneCalendar: ObservableObject {
 
     nonisolated private static func read(
         _ store: EKEventStore, from start: Date, to end: Date
-    ) -> (sources: [Source], events: [PhoneEvent]) {
+    ) -> (sources: [Source], events: [PhoneEvent], hasGoogle: Bool) {
         let all = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil))
             .filter { event in
                 !event.isAllDay && event.status != .canceled && event.calendar != nil
@@ -171,19 +175,40 @@ final class PhoneCalendar: ObservableObject {
             )
         }
         let used = Set(events.map(\.calendarID))
+        let google = Set(store.sources.filter { source in
+            isGoogle(
+                syncs: source.sourceType == .calDAV,
+                account: source.title,
+                calendars: source.calendars(for: .event).map(\.title)
+            )
+        }.map(\.sourceIdentifier))
         let sources = store.calendars(for: .event).filter { used.contains($0.calendarIdentifier) }.map {
             Source(
                 id: $0.calendarIdentifier,
                 title: $0.title,
                 account: $0.source?.title ?? "",
                 color: Color(cgColor: $0.cgColor),
-                isPublic: $0.type == .birthday || $0.type == .subscription
+                isPublic: $0.type == .birthday || $0.type == .subscription,
+                isGoogle: google.contains($0.source?.sourceIdentifier ?? "")
             )
         }
         return (
             sources.sorted { ($0.account, $0.title) < ($1.account, $1.title) },
-            events.sorted { ($0.times[0].start, $0.title) < ($1.times[0].start, $1.title) }
+            events.sorted { ($0.times[0].start, $0.title) < ($1.times[0].start, $1.title) },
+            !google.isEmpty
         )
+    }
+
+    /// iOS does not say which accounts are Google's, so this goes by the names.
+    /// An account is called "Gmail" or its address unless the user renames it,
+    /// and its main calendar is named after the address. One with its own domain
+    /// can be missed, so the import screen also offers every calendar.
+    nonisolated static func isGoogle(syncs: Bool, account: String, calendars: [String]) -> Bool {
+        // An account with Calendars turned off has none.
+        guard syncs, !calendars.isEmpty else { return false }
+        return ([account] + calendars).contains { name in
+            ["gmail", "google"].contains { name.localizedCaseInsensitiveContains($0) }
+        }
     }
 
     /// The same for every time a repeating event happens, moved ones included.

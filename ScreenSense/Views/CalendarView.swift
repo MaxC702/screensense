@@ -23,7 +23,7 @@ struct CalendarView: View {
     /// Any time on the first day shown, or in the week or month shown.
     @State private var anchor = Date.now
     @State private var editing: BlockDraft?
-    @State private var importing = false
+    @State private var importing: ImportView.From?
 
     private var calendar: Calendar { .current }
 
@@ -33,10 +33,13 @@ struct CalendarView: View {
             spanPicker
             if let note { noteText(note) }
             if model.blockCalendar.blocks.isEmpty {
-                Button("Import from iPhone Calendar") { importing = true }
-                    .buttonStyle(PillButtonStyle(kind: .secondary))
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 16)
+                VStack(spacing: 8) {
+                    Button("Import from Google Calendar") { importing = .google }
+                    Button("Import from iPhone Calendar") { importing = .iPhone }
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
             }
 
             if span == .month {
@@ -61,7 +64,7 @@ struct CalendarView: View {
         .sheet(item: $editing) { draft in
             BlockEditor(draft: draft).environmentObject(model)
         }
-        .sheet(isPresented: $importing) { ImportView().environmentObject(model) }
+        .sheet(item: $importing) { ImportView(from: $0).environmentObject(model) }
     }
 
     // MARK: - Header
@@ -85,7 +88,8 @@ struct CalendarView: View {
             iconButton("chevron.right", "Later") { move(1) }
             Menu {
                 Button("New block", systemImage: "plus", action: addBlock)
-                Button("Import from iPhone Calendar", systemImage: "calendar") { importing = true }
+                Button("Import from Google Calendar", systemImage: "calendar") { importing = .google }
+                Button("Import from iPhone Calendar", systemImage: "calendar") { importing = .iPhone }
             } label: {
                 icon("plus")
             }

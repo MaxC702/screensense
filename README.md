@@ -214,8 +214,9 @@ class from 3 to 6 PM, once or every week on the days you pick. Your apps are blo
 blocks too; during one you can't take a break at all. A break that would run into a block
 ends when the block starts.
 
-**+** then **Import from iPhone Calendar** adds events as blocks, including Google Calendar if
-that account is on the iPhone. You pick the events. Weekly events become blocks that repeat.
+**+** then **Import from iPhone Calendar** adds events as blocks. **Import from Google Calendar**
+shows only Google's calendars, which the iPhone has once the account is added in Settings; if it
+isn't, the screen lists the steps. You pick the events. Weekly events become blocks that repeat.
 It is a copy, so import again after an event changes.
 
 ## Privacy
