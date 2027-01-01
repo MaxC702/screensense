@@ -251,9 +251,9 @@ struct ImportView: View {
             let status = PhoneEvent.status(of: blocks, existing: existing[event.id] ?? [], today: BreakState.dayKey(for: now))
             return Row(event: event, blocks: blocks, status: status)
         }
-        // A changed one may have been changed here on purpose, so it is left
-        // for the user to pick.
-        picked = Set(rows.filter { $0.status == .new && !$0.event.isFree }.map(\.id))
+        // Most calendars are full of things that don't need a block, so the user
+        // picks the few that do.
+        picked = []
         hiddenCalendars = usedBefore
             ? Set(savedHidden.split(separator: "\n").map(String.init))
             : Set(phone.sources.filter(\.isPublic).map(\.id))

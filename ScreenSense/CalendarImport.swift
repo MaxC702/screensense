@@ -8,8 +8,6 @@ struct PhoneEvent: Identifiable, Equatable {
     let id: String
     let title: String
     let calendarID: String
-    /// Marked "free" in the calendar, so it probably should not stop breaks.
-    let isFree: Bool
     let times: [DateInterval]
     /// `Calendar` weekdays, if it repeats every week on them. Empty if it does
     /// not repeat, or repeats in a way a block cannot, such as once a month.
@@ -168,7 +166,6 @@ final class PhoneCalendar: ObservableObject {
                 id: id,
                 title: items[0].title ?? "",
                 calendarID: items[0].calendar.calendarIdentifier,
-                isFree: items[0].availability == .free,
                 times: items.map { DateInterval(start: $0.startDate, end: max($0.startDate, $0.endDate)) },
                 weekdays: days,
                 lastDay: days.isEmpty ? nil : lastDay(rules[0], id, items[0].calendar, store, from: start)
