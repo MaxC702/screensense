@@ -303,11 +303,8 @@ struct StreakView: View {
             Rule()
 
             VStack(alignment: .leading, spacing: 16) {
-                fact("cup.and.saucer", "Breaks don't cost the streak — only the minutes count.")
-                fact(
-                    "power",
-                    "Turning blocking off does: the day is spent, the count restarts tomorrow, and the flame drops a rung. \(StreakLevel.relightDays) days of blocking wins the rung back."
-                )
+                fact("clock", "Your level depends on how many minutes a day you spend on your blocked apps, averaged over the last \(window) days.")
+                fact("flame", "Each day starts at Blue flame, then drops to lower levels as you spend more minutes on your blocked apps.")
                 if model.bestStreak > 0 {
                     fact("trophy", "Best run: \(model.bestStreak) day\(model.bestStreak == 1 ? "" : "s").")
                 }
