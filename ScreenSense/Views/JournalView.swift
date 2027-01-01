@@ -256,7 +256,7 @@ struct JournalView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                 }
-                Text("Entries are kept on this phone and in its backups. Deleting ScreenSense deletes them, so export them first if you want to keep them.")
+                Text("If you delete ScreenSense from your phone, your entries are deleted too. Export them first to keep them.")
                     .font(.system(size: 12))
                     .lineSpacing(2)
                     .foregroundColor(Theme.faint)
