@@ -384,9 +384,6 @@ final class AppModel: ObservableObject {
         state.runWindowSpansBaselineChange(currentBaseline: baselineMinutes, now: now)
     }
 
-    /// Minutes already spent today, which the average deliberately excludes.
-    var minutesUsedToday: Int { state.unblocked(on: BreakState.dayKey(for: now)) }
-
     /// What the flame shows: what was earned, less whatever is still owed for a
     /// lost run.
     var streakLevel: StreakLevel {

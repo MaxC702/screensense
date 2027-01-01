@@ -267,13 +267,6 @@ struct StreakView: View {
                         counted == 1 ? "min a day, today so far" : "min a day, over \(counted) days",
                         level: model.earnedStreakLevel
                     )
-                    paragraph("What you actually unblocked, not what you allowed yourself. Today counts as it goes — \(model.minutesUsedToday) min so far, and ending a break early costs you less of it.")
-                    // Otherwise the minutes and the level beside them can look
-                    // as if they disagree with the ladder note underneath, which
-                    // is read on the band set now.
-                    if model.weekSpansBaselineChange {
-                        paragraph("Days before you changed where you started keep the level they earned then.")
-                    }
                 } else {
                     figure("\(model.dailyUnblockedMinutes)", "min a day, your budget at most", level: model.configuredStreakLevel)
                     paragraph(model.streakBrokenToday
@@ -282,13 +275,6 @@ struct StreakView: View {
                 }
             }
             .padding(.top, 20)
-
-            Text(ladderNote)
-                .font(.system(size: 13))
-                .lineSpacing(2)
-                .foregroundColor(Theme.faint)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 12)
 
             RuledList {
                 baselineRow.ruledRow(padding: 14)
@@ -345,17 +331,6 @@ struct StreakView: View {
         let here = StreakLevel.blueFlame.ceiling(band: model.baselineBand) ?? 0
         let there = StreakLevel.blueFlame.ceiling(band: harder) ?? 0
         return max(0, here - there)
-    }
-
-    /// Spells out what the rung on show currently costs in minutes. The number
-    /// moves with the baseline, so leaving it implicit would make the ladder look
-    /// like it had changed its mind.
-    private var ladderNote: String {
-        let level = model.earnedStreakLevel
-        guard let ceiling = level.ceiling(baseline: model.baselineMinutes) else {
-            return "Ember is the bottom of the ladder — there is nothing below it to fall to."
-        }
-        return "\(level.name) means \(ceiling) min a day or less for a starting point of \(model.baselineBand.phrase)."
     }
 
     /// The average, big, with what it is an average of and the level it earns
