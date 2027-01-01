@@ -256,7 +256,7 @@ struct JournalView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                 }
-                Text("To keep your entries if the app is deleted, make sure to export them.")
+                Text("If you delete ScreenSense from your phone, your entries are deleted too. Export them first to keep them.")
                     .font(.system(size: 12))
                     .lineSpacing(2)
                     .foregroundColor(Theme.faint)
