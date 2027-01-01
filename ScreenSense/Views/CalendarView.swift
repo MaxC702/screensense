@@ -213,6 +213,7 @@ private struct TimeGrid: View {
     let onAdd: (Date, Int) -> Void
     let onOpen: (BlockOccurrence) -> Void
 
+    @State private var lastCount = 0
     private let hourHeight: CGFloat = 52
     private let gutter: CGFloat = 52
     private var calendar: Calendar { .current }
@@ -230,13 +231,31 @@ private struct TimeGrid: View {
                     .padding(.trailing, 12)
                     .padding(.vertical, 10)
                 }
-                // Opens a little before now rather than at midnight.
                 .onAppear {
-                    let hour = calendar.component(.hour, from: .now)
-                    proxy.scrollTo(max(0, min(hour - 2, 14)), anchor: .top)
+                    lastCount = blocks.blocks.count
+                    proxy.scrollTo(firstHour(blocks), anchor: .top)
+                }
+                .onChange(of: days) { _ in proxy.scrollTo(firstHour(blocks), anchor: .top) }
+                .onChange(of: blocks.blocks.count) { count in
+                    // Several at once were imported. One was added where the
+                    // user is already looking.
+                    if count > lastCount + 1 { proxy.scrollTo(firstHour(.load()), anchor: .top) }
+                    lastCount = count
                 }
             }
         }
+    }
+
+    /// The hour at the top of the screen: just above the earliest block on the
+    /// days shown, or a little before now if there is none.
+    private func firstHour(_ blocks: BlockCalendar) -> Int {
+        let starts = days.flatMap { day -> [Date] in
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
+            // One still going from the night before starts on the day before.
+            return blocks.occurrences(from: day, to: next).map(\.start).filter { $0 >= day }
+        }
+        if let hour = starts.map({ calendar.component(.hour, from: $0) }).min() { return max(0, hour - 1) }
+        return max(0, min(calendar.component(.hour, from: .now) - 2, 14))
     }
 
     private var dayHeaders: some View {

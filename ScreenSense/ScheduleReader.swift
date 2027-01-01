@@ -140,18 +140,56 @@ struct WeekGrid {
     }
     private struct Label {
         let y: CGFloat
-        let top: CGFloat
         let range: ScheduleTime.Range
+    }
+
+    /// The hours down the side of a calendar, as a straight line through them, so
+    /// that one that was misread does no harm.
+    private struct Hours {
+        let first: Double, perHeight: Double
+
+        init?(_ texts: [PhotoText]) {
+            let points = texts.flatMap { text in Self.minutes(text.text).map { (y: Double(text.box.midY), minute: Double($0)) } }
+            var best: (fit: Int, first: Double, perHeight: Double)?
+            for a in points {
+                for b in points where b.y > a.y + 0.01 && b.minute > a.minute {
+                    let slope = (b.minute - a.minute) / (b.y - a.y), first = a.minute - slope * a.y
+                    let fit = Set(points.filter { abs(first + slope * $0.y - $0.minute) < 6 }.map(\.y)).count
+                    if fit > best?.fit ?? 2 { best = (fit, first, slope) }
+                }
+            }
+            // Most of them have to agree.
+            guard let best, best.fit * 2 > Set(points.map(\.y)).count else { return nil }
+            first = best.first
+            perHeight = best.perHeight
+        }
+
+        func minute(at y: CGFloat) -> Double { first + perHeight * Double(y) }
+
+        /// "9 AM", "09:00", "9" and "Noon". Without AM or PM it can be either.
+        static func minutes(_ text: String) -> [Int] {
+            let text = text.lowercased().filter { !$0.isWhitespace && $0 != "." }
+            if text == "noon" { return [12 * 60] }
+            let number = String(text.prefix { $0.isNumber })
+            guard let hour = Int(number), hour <= 24 else { return [] }
+            switch text.dropFirst(number.count) {
+            case "am", "a": return hour <= 12 ? [hour % 12 * 60] : []
+            case "pm", "p": return hour <= 12 ? [(hour % 12 + 12) * 60] : []
+            case "", ":00": return hour < 12 ? [hour * 60, (hour + 12) * 60] : [hour % 24 * 60] + (hour == 12 ? [0] : [])
+            default: return []
+            }
+        }
     }
 
     private let columns: [Column]
     private let labels: [Label]
+    private let hours: Hours?
     private let cells: [[PhotoText]]
 
     /// `nil` if the photo has no row of weekdays. Each line is given as its words.
     init?(lines: [[PhotoText]]) {
-        guard let (columns, header) = Self.header(in: lines.flatMap { $0 }) else { return nil }
-        let gap = (columns[columns.count - 1].x - columns[0].x) / CGFloat(columns.count - 1)
+        guard let (columns, header) = Self.header(in: lines.flatMap { $0 }) ?? Self.singleDay(in: lines) else { return nil }
+        let gap = columns.count > 1 ? (columns[columns.count - 1].x - columns[0].x) / CGFloat(columns.count - 1) : 0.727
         // -1 is the times on the left.
         func zone(_ x: CGFloat) -> Int? {
             if x < columns[0].x - gap * 0.55 { return -1 }
@@ -174,13 +212,13 @@ struct WeekGrid {
             }
         }
 
+        left.sort { $0.box.midY < $1.box.midY }
         var labels: [Label] = []
-        for item in left.sorted(by: { $0.box.midY < $1.box.midY }) {
-            // "9" is 9:00, and noon is 12 PM.
-            let text = item.text.lowercased() == "noon" ? "12 pm" : item.text.allSatisfy(\.isNumber) ? item.text + ":00" : item.text
-            guard let range = ScheduleTime.find(in: text, after: labels.last?.range.start)?.range else { continue }
-            labels.append(Label(y: item.box.midY, top: item.box.minY, range: range))
+        for item in left {
+            guard let range = ScheduleTime.find(in: item.text, after: labels.last?.range.start)?.range else { continue }
+            labels.append(Label(y: item.box.midY, range: range))
         }
+        hours = labels.contains { $0.range.end != nil } ? nil : Hours(left)
         self.columns = columns
         self.labels = labels
         self.cells = cells.map { $0.sorted { $0.box.minY < $1.box.minY } }
@@ -235,6 +273,17 @@ struct WeekGrid {
         return nil
     }
 
+    /// A calendar showing one day, with the hours down the left.
+    private static func singleDay(in lines: [[PhotoText]]) -> (columns: [Column], box: CGRect)? {
+        let left = lines.compactMap(join).filter { $0.box.midX < 0.2 }
+        guard Hours(left) != nil,
+              let name = lines.flatMap({ $0 }).first(where: { weekday($0.text) != nil && $0.text.count > 2 }),
+              let day = weekday(name.text), name.box.midY < 0.35 else { return nil }
+        // So that the column starts where the hours end.
+        let edge = left.filter { !Hours.minutes($0.text).isEmpty }.map(\.box.maxX).max() ?? 0.15
+        return ([Column(weekday: day, x: edge + 0.4)], name.box)
+    }
+
     private static let weekdayNames: [[String]] = {
         var english = Calendar(identifier: .gregorian)
         english.locale = Locale(identifier: "en_US")
@@ -270,7 +319,8 @@ struct WeekGrid {
                 let names = cell.beforeTime.isEmpty ? cell.others.filter { !$0.contains(where: \.isNumber) } : cell.beforeTime
                 let title = names.isEmpty ? cell.others.first ?? "" : names.joined(separator: " ")
                 // A page number, or the day of the month under a weekday.
-                guard title.contains(where: \.isLetter), let range = cell.range ?? time(beside: cell.lines, block: block) else { continue }
+                // One letter is a speck, or part of something else.
+                guard title.filter(\.isLetter).count > 1, let range = cell.range ?? time(beside: cell.lines, block: block) else { continue }
                 if let index = found.firstIndex(where: {
                     $0.title.lowercased() == title.lowercased() && $0.start == range.start && $0.end == range.end
                 }) {
@@ -315,29 +365,24 @@ struct WeekGrid {
     }
 
     private func time(beside lines: [PhotoText], block: (CGRect) -> (top: CGFloat, bottom: CGFloat)?) -> ScheduleTime.Range? {
-        guard let first = lines.first, !labels.isEmpty else { return nil }
+        guard let first = lines.first else { return nil }
         if let row = row(first) { return labels[row].range }
-        if let block = block(first.box), let start = minute(at: block.top), let end = minute(at: block.bottom), end - start >= 10 {
-            return ScheduleTime.Range(start: start, end: end % (24 * 60))
+        if let hours {
+            if let block = block(first.box), let start = Self.round(hours.minute(at: block.top)),
+               let end = Self.round(hours.minute(at: block.bottom)), end - start >= 10 {
+                return ScheduleTime.Range(start: start, end: end % (24 * 60))
+            }
+            // The name is a little below the start.
+            guard let minute = Self.round(hours.minute(at: first.box.minY)) else { return nil }
+            return ScheduleTime.Range(start: minute / 15 * 15, end: nil)
         }
-        // Times of a single hour. Level with one, it starts then; between two,
-        // it starts part of the way.
-        if let level = labels.min(by: { abs($0.top - first.box.minY) < abs($1.top - first.box.minY) }),
-           abs(level.top - first.box.minY) < first.box.height * 0.6 { return level.range }
-        guard let minute = minute(at: first.box.minY) else { return nil }
-        return ScheduleTime.Range(start: minute / 15 * 15, end: nil)
+        // A table with the start of each row on the left.
+        return labels.min { abs($0.y - first.box.midY) < abs($1.y - first.box.midY) }?.range
     }
 
-    /// The time at a height in the photo, to about 5 minutes, going by the two nearest
-    /// hours on the left.
-    private func minute(at y: CGFloat) -> Int? {
-        guard labels.count > 1 else { return nil }
-        let next = min(max(labels.firstIndex { $0.y > y } ?? labels.count - 1, 1), labels.count - 1)
-        let above = labels[next - 1], below = labels[next]
-        guard below.range.start > above.range.start, below.y > above.y else { return nil }
-        let part = Double((y - above.y) / (below.y - above.y))
-        let minutes = Double(above.range.start) + part * Double(below.range.start - above.range.start)
-        // Blocks are drawn a little short, so close to the half hour means it.
+    /// To 5 minutes. Blocks are drawn a little short, so close to the half hour
+    /// means it.
+    private static func round(_ minutes: Double) -> Int? {
         let half = Int((minutes / 30).rounded()) * 30
         let rounded = abs(minutes - Double(half)) < 4.5 ? half : Int((minutes / 5).rounded()) * 5
         return (0...(24 * 60)).contains(rounded) ? rounded : nil
@@ -351,7 +396,7 @@ struct PhotoPixels {
     private let page: [Int]
 
     init?(_ photo: CGImage) {
-        let scale = min(1, 1600 / Double(max(photo.width, photo.height)))
+        let scale = min(1, 2600 / Double(max(photo.width, photo.height)))
         let width = Int(Double(photo.width) * scale), height = Int(Double(photo.height) * scale)
         guard width > 10, height > 10 else { return nil }
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -365,13 +410,13 @@ struct PhotoPixels {
         }
         guard drawn else { return nil }
         // The most common colour is the page's.
-        var counts: [Int: Int] = [:]
+        var counts: [Int: [Int]] = [:]
         for index in stride(from: 0, to: width * height, by: 37) {
             let (red, green, blue) = (Int(bytes[index * 4]) / 16, Int(bytes[index * 4 + 1]) / 16, Int(bytes[index * 4 + 2]) / 16)
-            counts[red * 256 + green * 16 + blue, default: 0] += 1
+            counts[red * 256 + green * 16 + blue, default: []].append(index)
         }
-        let common = counts.max { $0.value < $1.value }?.key ?? 0
-        page = [common / 256, common / 16 % 16, common % 16].map { $0 * 16 + 8 }
+        let common = counts.values.max { $0.count < $1.count } ?? []
+        page = (0..<3).map { part in common.reduce(0) { $0 + Int(bytes[$1 * 4 + part]) } / max(1, common.count) }
         self.width = width
         self.height = height
         self.bytes = bytes
@@ -384,31 +429,50 @@ struct PhotoPixels {
 
     private static func distance(_ a: [Int], _ b: [Int]) -> Int { zip(a, b).map { abs($0 - $1) }.max() ?? 0 }
 
-    /// The top and bottom, 0 to 1, or `nil` if the text is straight on the page.
+    /// The top and bottom, 0 to 1, of the block that the text is written at the
+    /// top of. `nil` if there is none.
     func block(around box: CGRect) -> (top: CGFloat, bottom: CGFloat)? {
         let line = box.height * CGFloat(height)
-        // All round the text, where there are no letters. One of these can be
-        // outside a small block.
-        let side = max(2, line * 0.12), left = box.minX * CGFloat(width), right = box.maxX * CGFloat(width)
-        let centre = (left + right) / 2, middle = box.midY * CGFloat(height)
-        let points = [
-            (left - side, middle), (left + side, middle + line * 0.75), (centre, middle + line * 0.75),
-            (centre, middle - line * 0.7), (right + side, middle),
-        ].map { (x: Int($0.0), y: Int($0.1)) }.filter { Self.distance(colour($0.x, $0.y), page) > 24 }
-        guard let first = points.first else { return nil }
-        let inside = colour(first.x, first.y)
-        func edge(from point: (x: Int, y: Int), _ step: Int) -> Int {
-            var y = point.y, last = point.y, misses = 0
-            while y > 0, y < height - 1, misses <= max(2, Int(line * 0.15)) {
+        let left = Int(box.minX * CGFloat(width)), right = Int(box.maxX * CGFloat(width))
+        let top = Int(box.minY * CGFloat(height)), bottom = Int(box.maxY * CGFloat(height))
+        guard line > 4, right - left > 4 else { return nil }
+        let columns = Array(stride(from: left, through: right, by: max(1, (right - left) / 40)))
+
+        // Behind the text, the most common colour is the block's.
+        var counts: [[Int]: (count: Int, sum: [Int])] = [:]
+        for y in stride(from: top, through: bottom, by: 2) {
+            for x in columns {
+                let colour = colour(x, y)
+                var entry = counts[colour.map { $0 / 12 }] ?? (0, [0, 0, 0])
+                entry.count += 1
+                entry.sum = zip(entry.sum, colour).map(+)
+                counts[colour.map { $0 / 12 }] = entry
+            }
+        }
+        guard let most = counts.values.max(by: { $0.count < $1.count }) else { return nil }
+        let inside = most.sum.map { $0 / most.count }
+        // Straight on the page, which would measure most of the day.
+        guard Self.distance(inside, page) > 8 else { return nil }
+
+        func isInside(_ y: Int) -> Bool {
+            columns.filter { Self.distance(colour($0, y), inside) < 10 }.count * 10 >= columns.count * 3
+        }
+        func isPage(_ y: Int) -> Bool {
+            columns.filter { Self.distance(colour($0, y), page) < 14 }.count * 2 > columns.count
+        }
+        /// To the last row of the block. The line for the time now can cross it.
+        func edge(from start: Int, _ step: Int) -> Int {
+            var last = start, y = start + step
+            while y > 0, y < height, abs(y - last) <= max(2, Int(line * 0.4)) {
+                if isInside(y) { last = y } else if isPage(y) { break }
                 y += step
-                if Self.distance(colour(point.x, y), inside) < 20 { last = y; misses = 0 } else { misses += 1 }
             }
             return last
         }
-        let same = points.filter { Self.distance(colour($0.x, $0.y), inside) < 20 }
-        guard let top = same.map({ edge(from: $0, -1) }).min(), let bottom = same.map({ edge(from: $0, 1) }).max() else { return nil }
-        guard CGFloat(bottom - top) > line * 0.8 else { return nil }
-        return (CGFloat(top) / CGFloat(height), CGFloat(bottom + 1) / CGFloat(height))
+        let first = edge(from: top, -1), last = edge(from: bottom, 1)
+        // Names are at the top of a block. Anything else is the page behind it.
+        guard CGFloat(top - first) < line * 1.5, last < height - 2, CGFloat(last - first) > line * 1.05 else { return nil }
+        return (CGFloat(first) / CGFloat(height), CGFloat(last + 1) / CGFloat(height))
     }
 }
 
@@ -551,10 +615,40 @@ enum ScheduleReader {
 
     /// Lines from top to bottom, each as its words.
     private static func words(in photo: CGImage) throws -> [[PhotoText]] {
+        // A tall screenshot is shrunk before it is read, and small names are
+        // misread. So it is read in parts that overlap.
+        let full = CGFloat(photo.height), part = min(full, CGFloat(photo.width) * 1.1)
+        let count = part < full ? Int(((full - part) / (part * 0.85)).rounded(.up)) + 1 : 1
+        var found: [[PhotoText]] = []
+        for index in 0..<count {
+            let top = count > 1 ? (full - part) * CGFloat(index) / CGFloat(count - 1) : 0
+            guard let image = photo.cropping(to: CGRect(x: 0, y: top, width: CGFloat(photo.width), height: part)) else { continue }
+            for line in try lines(in: image) {
+                let box = line.dropFirst().reduce(line[0].box) { $0.union($1.box) }
+                // Cut through by the edge. The next part has all of it.
+                if index > 0, box.minY < 0.004 { continue }
+                if index < count - 1, box.maxY > 0.996 { continue }
+                let words = line.map { word -> PhotoText in
+                    var word = word
+                    word.box.origin.y = (word.box.minY * part + top) / full
+                    word.box.size.height *= part / full
+                    return word
+                }
+                let isRepeat = found.contains { other in
+                    other.contains { $0.box.contains(CGPoint(x: words[0].box.midX, y: words[0].box.midY)) }
+                }
+                if !isRepeat { found.append(words) }
+            }
+        }
+        return found.sorted { $0[0].box.midY < $1[0].box.midY }
+    }
+
+    private static func lines(in image: CGImage) throws -> [[PhotoText]] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.automaticallyDetectsLanguage = true
-        try VNImageRequestHandler(cgImage: photo).perform([request])
+        // Finding the language by itself can turn "Work" into "YIOM".
+        request.automaticallyDetectsLanguage = false
+        try VNImageRequestHandler(cgImage: image).perform([request])
         return (request.results ?? []).compactMap { line -> [PhotoText]? in
             guard let text = line.topCandidates(1).first else { return nil }
             var words: [PhotoText] = []
@@ -569,7 +663,6 @@ enum ScheduleReader {
             }
             return words.isEmpty ? nil : words
         }
-        .sorted { $0[0].box.midY < $1[0].box.midY }
     }
 }
 
@@ -761,6 +854,8 @@ private enum ScheduleAI {
     /// activity whose time it made up.
     private static func check(_ item: Item, in text: String, dates: [String: String], now: Date) -> FoundActivity? {
         guard let start = ScheduleTime.exact(item.start), isWritten(start, in: text) else { return nil }
+        let words = item.title.lowercased().split { !$0.isLetter }.filter { $0.count > 2 }
+        guard words.isEmpty || words.contains(where: { text.lowercased().contains($0) }) else { return nil }
         var end = ScheduleTime.exact(item.end).flatMap { isWritten($0, in: text) ? $0 : nil }
         if item.minutes > 0, item.minutes < 24 * 60, end == nil { end = (start + item.minutes) % (24 * 60) }
         if end == start { end = nil }
