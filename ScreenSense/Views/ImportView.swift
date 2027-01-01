@@ -135,7 +135,7 @@ struct ImportView: View {
             RuledList {
                 ForEach(sources) { source in
                     let on = !hiddenCalendars.contains(source.id)
-                    tickRow(on: on) {
+                    TickRow(on: on) {
                         if on { hiddenCalendars.insert(source.id) } else { hiddenCalendars.remove(source.id) }
                         savedHidden = hiddenCalendars.sorted().joined(separator: "\n")
                         usedBefore = true
@@ -179,7 +179,7 @@ struct ImportView: View {
             RuledList {
                 ForEach(shown) { row in
                     let on = picked.contains(row.id)
-                    tickRow(on: on) {
+                    TickRow(on: on) {
                         if on { picked.remove(row.id) } else { picked.insert(row.id) }
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
@@ -215,22 +215,6 @@ struct ImportView: View {
             .font(.system(size: 15))
             .foregroundColor(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func tickRow(on: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
-                    .foregroundColor(on ? Theme.foreground : Theme.faint)
-                label()
-                Spacer(minLength: 0)
-            }
-            .ruledRow(padding: 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var addButton: some View {
@@ -285,5 +269,28 @@ struct ImportView: View {
         let day = first.dayText(first.day)
         guard blocks.count > 1, let last = blocks.last else { return "\(day), \(first.timeSummary)" }
         return "\(blocks.count) times, \(day) to \(last.dayText(last.day))"
+    }
+}
+
+/// A row that can be ticked.
+struct TickRow<Label: View>: View {
+    let on: Bool
+    let action: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundColor(on ? Theme.foreground : Theme.faint)
+                label
+                Spacer(minLength: 0)
+            }
+            .ruledRow(padding: 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

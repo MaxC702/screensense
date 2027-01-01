@@ -219,6 +219,11 @@ shows only Google's calendars, which the iPhone has once the account is added in
 isn't, the screen lists the steps. You pick the events. Weekly events become blocks that repeat.
 It is a copy, so import again after an event changes.
 
+**Add from a photo or text** finds activities in a picture of a schedule or in typed text, and
+shows them to check before they are added. A photo with a row of weekdays, and a list with the
+days on each line, are read by the app's own rules (`ScheduleReader.swift`). Other text uses
+Apple's on-device model, which needs iOS 26 and Apple Intelligence.
+
 ## Privacy
 
 ScreenSense never learns which apps you blocked. `FamilyControls` returns opaque,
@@ -227,6 +232,8 @@ lives in a local App Group container. There is no network code in this project.
 
 Events are only read from the iPhone's Calendar while the import screen is open, and only the
 ones you add are kept. ScreenSense never changes the calendar.
+
+Photos and text of a schedule are read on the iPhone and are not kept.
 
 Journal entries are kept on your phone and in its backups. Deleting ScreenSense deletes
 them, so export them first if you want to keep them.

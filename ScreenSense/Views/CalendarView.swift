@@ -24,6 +24,7 @@ struct CalendarView: View {
     @State private var anchor = Date.now
     @State private var editing: BlockDraft?
     @State private var importing: ImportView.From?
+    @State private var reading = false
 
     private var calendar: Calendar { .current }
 
@@ -34,6 +35,7 @@ struct CalendarView: View {
             if let note { noteText(note) }
             if model.blockCalendar.blocks.isEmpty {
                 VStack(spacing: 8) {
+                    Button("Add from a photo or text") { reading = true }
                     Button("Import from Google Calendar") { importing = .google }
                     Button("Import from iPhone Calendar") { importing = .iPhone }
                 }
@@ -64,6 +66,7 @@ struct CalendarView: View {
         .sheet(item: $editing) { draft in
             BlockEditor(draft: draft).environmentObject(model)
         }
+        .sheet(isPresented: $reading) { ScheduleView().environmentObject(model) }
         .sheet(item: $importing) { ImportView(from: $0).environmentObject(model) }
     }
 
@@ -88,6 +91,7 @@ struct CalendarView: View {
             iconButton("chevron.right", "Later") { move(1) }
             Menu {
                 Button("New block", systemImage: "plus", action: addBlock)
+                Button("Add from a photo or text", systemImage: "text.viewfinder") { reading = true }
                 Button("Import from Google Calendar", systemImage: "calendar") { importing = .google }
                 Button("Import from iPhone Calendar", systemImage: "calendar") { importing = .iPhone }
             } label: {

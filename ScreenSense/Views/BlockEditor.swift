@@ -22,11 +22,14 @@ struct BlockEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     private let draft: BlockDraft
+    /// Given the block instead of the calendar, for one that is not added yet.
+    private let onSave: ((CalendarBlock) -> Void)?
     @State private var block: CalendarBlock
     @State private var confirmingDelete = false
 
-    init(draft: BlockDraft) {
+    init(draft: BlockDraft, onSave: ((CalendarBlock) -> Void)? = nil) {
         self.draft = draft
+        self.onSave = onSave
         _block = State(initialValue: draft.block)
     }
 
@@ -36,7 +39,7 @@ struct BlockEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ScreenTitle(draft.isNew ? "New block" : "Edit block")
+                    ScreenTitle(draft.isNew && onSave == nil ? "New block" : "Edit block")
                     fields
                     actions.padding(.top, 32)
                 }
@@ -119,7 +122,7 @@ struct BlockEditor: View {
         var text = block.timeSummary + "."
         let covers = BlockCalendar(blocks: [block])
         if covers.occurrences(from: .now, to: .now.addingTimeInterval(1)).first != nil {
-            if draft.isNew { text += " This starts as soon as you save it." }
+            if draft.isNew, onSave == nil { text += " This starts as soon as you save it." }
         } else if hasPassed {
             text += " This time has already passed."
         }
@@ -181,7 +184,7 @@ struct BlockEditor: View {
                 if !draft.isNew, block.day != draft.block.day || block.weekdays != draft.block.weekdays {
                     block.skippedDays = []
                 }
-                model.saveBlock(block)
+                if let onSave { onSave(block) } else { model.saveBlock(block) }
                 dismiss()
             }
             .buttonStyle(PillButtonStyle())
