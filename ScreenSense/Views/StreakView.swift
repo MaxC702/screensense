@@ -15,6 +15,7 @@ struct StreakView: View {
 
     @State private var range: Range = .week
     @State private var isAskingBaseline = false
+    @State private var isShowingLevels = false
     /// Asked at most once per launch. The sheet is dismissible, and re-opening
     /// it every time this tab is touched would turn one question into nagging.
     @State private var hasOfferedBaseline = false
@@ -40,6 +41,9 @@ struct StreakView: View {
         }
         .sheet(isPresented: $isAskingBaseline) {
             BaselineSheet().environmentObject(model)
+        }
+        .sheet(isPresented: $isShowingLevels) {
+            LevelSheet().environmentObject(model)
         }
     }
 
@@ -275,8 +279,24 @@ struct StreakView: View {
                 }
             }
             .padding(.top, 20)
+            .contentShape(Rectangle())
+            .onTapGesture { isShowingLevels = true }
 
             RuledList {
+                Button { isShowingLevels = true } label: {
+                    HStack {
+                        Text("See how your level works")
+                            .font(.system(size: 15))
+                            .foregroundColor(Theme.foreground)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.faint)
+                    }
+                    .contentShape(Rectangle())
+                    .ruledRow(padding: 14)
+                }
+                .buttonStyle(.plain)
                 baselineRow.ruledRow(padding: 14)
             }
             .padding(.top, 20)
