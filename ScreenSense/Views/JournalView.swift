@@ -256,7 +256,7 @@ struct JournalView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                 }
-                Text("If you delete the app, your entries are deleted too. Export them to keep them.")
+                Text("To keep your entries if the app is deleted, make sure to export them.")
                     .font(.system(size: 12))
                     .lineSpacing(2)
                     .foregroundColor(Theme.faint)
