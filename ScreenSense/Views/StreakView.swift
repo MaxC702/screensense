@@ -87,20 +87,12 @@ struct StreakView: View {
             StreakLadder(level: level, target: model.earnedStreakLevel)
                 .padding(.top, 24)
 
-            if days > 0 {
-                Text(chargeCaption)
+            if days > 0, let next = model.fewerBreaksForNextLevel {
+                Text("With \(next.breaks) fewer break\(next.breaks == 1 ? "" : "s") a day, you reach \(next.level.name).")
                     .font(.system(size: 14))
-                    .foregroundColor(Theme.muted)
+                    .foregroundColor(Theme.foreground)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 12)
-
-                if let next = model.fewerBreaksForNextLevel {
-                    Text("With \(next.breaks) fewer break\(next.breaks == 1 ? "" : "s") a day, you reach \(next.level.name).")
-                        .font(.system(size: 14))
-                        .foregroundColor(Theme.foreground)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 6)
-                }
             }
 
             if model.isRelighting {
@@ -127,15 +119,6 @@ struct StreakView: View {
         return model.state.blockingEnabled
             ? "Day 1 starts tomorrow"
             : "Switch blocking on; day 1 starts tomorrow"
-    }
-
-    /// Says what the gauge in the badge means, in the one place there is room to.
-    private var chargeCaption: String {
-        guard let headroom = model.levelHeadroom, let below = model.streakLevel.previous else {
-            return "Nothing below \(model.streakLevel.name) to drop to."
-        }
-        let room = headroom < 10 ? String(format: "%.1f", headroom) : "\(Int(headroom.rounded()))"
-        return "At \(room) more min a day, you drop to \(below.name)."
     }
 
     // MARK: - Graph
