@@ -25,6 +25,7 @@ struct CalendarView: View {
     @State private var editing: BlockDraft?
     @State private var importing: ImportView.From?
     @State private var reading = false
+    @State private var confirmingClear = false
 
     private var calendar: Calendar { .current }
 
@@ -66,6 +67,12 @@ struct CalendarView: View {
         .sheet(item: $editing) { draft in
             BlockEditor(draft: draft).environmentObject(model)
         }
+        .alert("Clear calendar?", isPresented: $confirmingClear) {
+            Button("Delete all blocks", role: .destructive) { model.clearCalendar() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes every block in ScreenSense. Your iPhone and Google calendars are not changed.")
+        }
         .sheet(isPresented: $reading) { ScheduleView().environmentObject(model) }
         .sheet(item: $importing) { ImportView(from: $0).environmentObject(model) }
     }
@@ -94,6 +101,10 @@ struct CalendarView: View {
                 Button("Add from a photo or text", systemImage: "text.viewfinder") { reading = true }
                 Button("Import from Google Calendar", systemImage: "calendar") { importing = .google }
                 Button("Import from iPhone Calendar", systemImage: "calendar") { importing = .iPhone }
+                if !model.blockCalendar.blocks.isEmpty {
+                    Divider()
+                    Button("Clear calendar", systemImage: "trash", role: .destructive) { confirmingClear = true }
+                }
             } label: {
                 icon("plus")
             }

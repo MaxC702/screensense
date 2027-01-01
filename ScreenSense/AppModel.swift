@@ -740,6 +740,10 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func clearCalendar() {
+        changeBlocks { $0.removeAll() }
+    }
+
     func deleteBlock(_ block: CalendarBlock) {
         changeBlocks { $0.removeAll { $0.id == block.id } }
     }
