@@ -62,7 +62,7 @@ struct PlusSheet: View {
 
     private var features: some View {
         RuledList {
-            PlusPoint(symbol: "calendar", title: "Calendar", text: "Add times when you can't take breaks, like class, studying or sleep.")
+            PlusPoint(symbol: "calendar", title: "Calendar", text: "Add times when you can't take breaks, like work, studying or sleep.")
             PlusPoint(symbol: "text.viewfinder", title: "Add your schedule quickly", text: "From a photo, a typed sentence, Google Calendar or iPhone Calendar.")
             PlusPoint(symbol: model.wording.tabSymbol, title: model.wording.logName, text: "Write down what you did instead of using your blocked apps, and look back on it.")
             PlusPoint(symbol: "bell", title: "Reminders to write", text: "A question at the end of the day, and one after you close the block screen.")

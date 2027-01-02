@@ -71,7 +71,10 @@ struct HomeView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(Theme.foreground)
             VStack(alignment: .leading, spacing: 8) {
-                plusBullet("Calendar that stops breaks during class")
+                Text("Here's what you get with it:")
+                    .font(.system(size: 15))
+                    .foregroundColor(Theme.foreground)
+                plusBullet("Calendar to set times with no breaks")
                 plusBullet("Add your schedule from a photo")
                 plusBullet("\(model.wording.logName) of what you did each day")
             }

@@ -33,9 +33,9 @@ enum PlusFeature: Equatable {
         switch self {
         case .calendar:
             return [
-                Point(symbol: "hourglass", title: "No breaks during a block", text: "Add class, studying or sleep. Your apps stay blocked until it ends."),
+                Point(symbol: "hourglass", title: "No breaks during a block", text: "Add work, studying or sleep. Your apps stay blocked until it ends."),
                 Point(symbol: "text.viewfinder", title: "Add your whole schedule at once", text: "From a photo, a typed sentence, Google Calendar or iPhone Calendar."),
-                Point(symbol: "repeat", title: "Repeats every week", text: "Add a class once and it is there every week."),
+                Point(symbol: "repeat", title: "Repeats every week", text: "Add something once and it is there every week."),
             ]
         case .journal:
             return [
