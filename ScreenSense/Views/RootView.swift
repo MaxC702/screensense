@@ -41,23 +41,12 @@ struct RootView: View {
     private var prompt: Binding<Prompt?> {
         Binding(
             get: {
-                if model.isShowingPlus { return .plus }
+                if model.plusPage != nil { return .plus }
                 if let session = model.finishedSession { return .finished(session) }
                 if model.isAskingInstead { return .instead }
                 return model.isAskingDailyQuestion ? .daily : nil
             },
-            set: { if $0 == nil { model.isShowingPlus = false } }
-        )
-    }
-
-    private var calendarOffer: some View {
-        let saved = BreakStore.loadCalendar().count
-        return PlusOffer(
-            title: "Calendar",
-            text: "Add times when you can't take breaks, like class, studying or sleep. You can add them from a photo, a typed sentence, Google Calendar or iPhone Calendar.",
-            kept: saved == 0 ? nil : saved == 1
-                ? "The block you added is saved, but it is off without ScreenSense Plus."
-                : "The \(saved) blocks you added are saved, but they are off without ScreenSense Plus."
+            set: { if $0 == nil { model.plusPage = nil } }
         )
     }
 
@@ -85,7 +74,7 @@ struct RootView: View {
                             JournalView()
                                 .tag(Tab.journal)
                             Group {
-                                if model.hasPlus { CalendarView() } else { calendarOffer }
+                                if model.hasPlus { CalendarView() } else { PlusOffer(feature: .calendar) }
                             }
                             .tag(Tab.calendar)
                         }
