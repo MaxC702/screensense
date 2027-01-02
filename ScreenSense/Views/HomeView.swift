@@ -77,6 +77,7 @@ struct HomeView: View {
                 plusBullet("Calendar to set times with no breaks")
                 plusBullet("Add your schedule from a photo")
                 plusBullet("\(model.wording.logName) of what you did each day")
+                plusBullet("Daily check-in questions")
             }
             Button("Get ScreenSense Plus") { model.plusPage = .offer }
                 .buttonStyle(PillButtonStyle())
@@ -117,8 +118,10 @@ struct HomeView: View {
                     .frame(width: 6, height: 6)
                 statusLine
                     .font(.system(size: 13))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            Spacer()
+            Spacer(minLength: 0)
             streakBadge
             NavigationLink {
                 SettingsView()
@@ -159,7 +162,7 @@ struct HomeView: View {
 
         return status
             + Text("  ·  ").foregroundColor(Theme.faint)
-            + trailing
+            + trailing.font(.system(size: 16, weight: .medium))
     }
 
     /// Days blocking has been left on, sat in the header rather than in the
@@ -179,17 +182,18 @@ struct HomeView: View {
 
         return Button(action: onShowStreak) {
             HStack(spacing: 6) {
-                StreakFlame(size: 14, lit: lit, broken: model.streakBrokenToday, tint: tint)
+                StreakFlame(size: 18, lit: lit, broken: model.streakBrokenToday, tint: tint)
                 Text("\(days)")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 19, weight: .medium))
                     .monospacedDigit()
+                    .fixedSize()
                     .foregroundColor(lit ? Theme.foreground : Theme.faint)
 
                 // Rides inside the badge rather than beside it: it qualifies the
                 // flame, and a gauge floating on its own next to a number would
                 // be one more unexplained thing on the busiest line of the screen.
                 if let charge = model.levelCharge, lit {
-                    LevelBattery(charge: charge, tint: tint, size: CGSize(width: 6, height: 14))
+                    LevelBattery(charge: charge, tint: tint, size: CGSize(width: 7, height: 18))
                 }
             }
             .padding(.horizontal, 8)
