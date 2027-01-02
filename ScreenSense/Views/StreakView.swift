@@ -91,14 +91,6 @@ struct StreakView: View {
             StreakLadder(level: level, target: model.earnedStreakLevel)
                 .padding(.top, 24)
 
-            if days > 0, let next = model.fewerBreaksForNextLevel {
-                Text("With \(next.breaks) fewer break\(next.breaks == 1 ? "" : "s") a day, you reach \(next.level.name).")
-                    .font(.system(size: 14))
-                    .foregroundColor(Theme.foreground)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-            }
-
             if model.isRelighting {
                 Text("Relighting — \(model.daysToRelight) more day\(model.daysToRelight == 1 ? "" : "s") back to \(model.earnedStreakLevel.name).")
                     .font(.system(size: 14))
