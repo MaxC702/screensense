@@ -10,6 +10,7 @@ import UserNotifications
 struct DiagnosticsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var entries: [BreakLog.Entry] = []
+    @ObservedObject private var plus = PlusStore.shared
     @AppStorage(OnboardingKeys.completed) private var onboarded = true
     @State private var notificationsDenied = false
 
@@ -17,6 +18,15 @@ struct DiagnosticsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle("Diagnostics")
+
+                #if DEBUG
+                Toggle("Test with ScreenSense Plus", isOn: Binding(
+                    get: { plus.isTestPlus },
+                    set: { plus.setTestPlus($0) }
+                ))
+                .toggleStyle(InkToggleStyle())
+                .padding(.bottom, 24)
+                #endif
 
                 // Clears today's answer and sends the real notification, to test
                 // the whole path from the notification.

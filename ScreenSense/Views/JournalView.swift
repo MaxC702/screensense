@@ -8,12 +8,25 @@ struct JournalView: View {
 
     @State private var editing: JournalEntry?
     @State private var isWriting = false
+    @State private var isShowingPlus = false
     /// Which folders are open. Today starts open.
     @State private var openFolders: Set<String> = ["today"]
 
     private var wording: SessionWording { model.wording }
 
     var body: some View {
+        if model.hasPlus || !model.journal.isEmpty {
+            entries
+        } else {
+            PlusOffer(
+                title: wording.logName,
+                text: "Write down what you did instead of using your blocked apps, and look back on it. ScreenSense asks you once a day, so you don't have to remember."
+            )
+        }
+    }
+
+    /// Without Plus, entries already written can be read, deleted and exported.
+    private var entries: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle(wording.logName)
@@ -41,6 +54,7 @@ struct JournalView: View {
         .sheet(isPresented: $isWriting) {
             JournalEntrySheet(mode: .new).environmentObject(model)
         }
+        .sheet(isPresented: $isShowingPlus) { PlusSheet().environmentObject(model) }
     }
 
     // MARK: - This week
@@ -198,7 +212,7 @@ struct JournalView: View {
     }
 
     private func entryRow(_ entry: JournalEntry) -> some View {
-        Button { editing = entry } label: {
+        Button { if model.hasPlus { editing = entry } } label: {
             VStack(alignment: .leading, spacing: 4) {
                 if !entry.subject.isEmpty {
                     Text(entry.subject)
@@ -209,7 +223,8 @@ struct JournalView: View {
                         .font(.system(size: 15))
                         .foregroundColor(entry.subject.isEmpty ? Theme.foreground : Theme.muted)
                         .lineSpacing(2)
-                        .lineLimit(4)
+                        // Without Plus the entry can't be opened to read the rest.
+                        .lineLimit(model.hasPlus ? 4 : nil)
                         .multilineTextAlignment(.leading)
                 }
                 Text(Self.meta(entry))
@@ -222,7 +237,7 @@ struct JournalView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Edit") { editing = entry }
+            if model.hasPlus { Button("Edit") { editing = entry } }
             Button("Delete", role: .destructive) { model.deleteEntry(entry) }
         }
     }
@@ -246,8 +261,20 @@ struct JournalView: View {
 
     private var buttons: some View {
         VStack(spacing: 8) {
-            Button("New entry") { isWriting = true }
-                .buttonStyle(PillButtonStyle(kind: .secondary))
+            if model.hasPlus {
+                Button("New entry") { isWriting = true }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+            } else {
+                Text("You can still read and export your entries. Writing new ones is part of ScreenSense Plus.")
+                    .font(.system(size: 14))
+                    .lineSpacing(2)
+                    .foregroundColor(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 8)
+                Button("See ScreenSense Plus") { isShowingPlus = true }
+                    .buttonStyle(PillButtonStyle())
+            }
             if !model.journal.isEmpty {
                 ShareLink(item: exportText, subject: Text(wording.logName)) {
                     Text("Export as text")

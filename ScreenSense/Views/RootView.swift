@@ -46,6 +46,17 @@ struct RootView: View {
         )
     }
 
+    private var calendarOffer: some View {
+        let saved = BreakStore.loadCalendar().count
+        return PlusOffer(
+            title: "Calendar",
+            text: "Add times when you can't take breaks, like class, studying or sleep. You can add them from a photo, a typed sentence, Google Calendar or iPhone Calendar.",
+            kept: saved == 0 ? nil : saved == 1
+                ? "The block you added is saved, but it is off without ScreenSense Plus."
+                : "The \(saved) blocks you added are saved, but they are off without ScreenSense Plus."
+        )
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -69,8 +80,10 @@ struct RootView: View {
                                 .tag(Tab.streak)
                             JournalView()
                                 .tag(Tab.journal)
-                            CalendarView()
-                                .tag(Tab.calendar)
+                            Group {
+                                if model.hasPlus { CalendarView() } else { calendarOffer }
+                            }
+                            .tag(Tab.calendar)
                         }
                         .tabViewStyle(.page(indexDisplayMode: .never))
                         .background(Theme.background.ignoresSafeArea())

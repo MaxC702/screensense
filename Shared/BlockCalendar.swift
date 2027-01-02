@@ -58,7 +58,10 @@ struct BlockCalendar: Equatable {
     var blocks: [CalendarBlock]
     var calendar: Calendar = .current
 
-    static func load() -> BlockCalendar { BlockCalendar(blocks: BreakStore.loadCalendar()) }
+    /// Empty without Plus. The blocks stay saved, and apply again with it.
+    static func load() -> BlockCalendar {
+        BlockCalendar(blocks: PlusAccess.isActive() ? BreakStore.loadCalendar() : [])
+    }
 
     /// A break shorter than this is not worth spending one on, so breaks stop
     /// this long before a block starts.

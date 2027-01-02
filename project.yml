@@ -116,5 +116,6 @@ schemes:
         ScreenSense: all
     run:
       config: Debug
+      storeKitConfiguration: Config/Plus.storekit
     archive:
       config: Release

@@ -29,6 +29,7 @@ enum BreakStore {
     private static let profileFile = "profile.v1.json"
     private static let nudgesFile = "nudges.v1.json"
     private static let calendarFile = "calendar.v1.json"
+    private static let plusFile = "plus.v1.json"
 
     // MARK: - Settings
 
@@ -76,6 +77,16 @@ enum BreakStore {
 
     static func saveCalendar(_ blocks: [CalendarBlock]) {
         write(blocks, file: calendarFile)
+    }
+
+    // MARK: - ScreenSense Plus
+
+    static func loadPlus() -> PlusAccess {
+        load(PlusAccess.self, file: plusFile, legacyKey: nil) ?? PlusAccess()
+    }
+
+    static func savePlus(_ access: PlusAccess) {
+        write(access, file: plusFile)
     }
 
     // MARK: - Break state

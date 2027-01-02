@@ -72,6 +72,20 @@ arrives minutes late or, if the blocked app is never opened, not at all.
 
 Ending a break early does **not** refund it. That's the point of a budget.
 
+### ScreenSense Plus
+
+The calendar and the journal (with its end-of-day question and the notification after the
+block screen) need a subscription. Blocking, breaks, study sessions and streaks do not, and
+there is no limit on how many apps you block.
+
+Only the app talks to the App Store (`PlusStore`). It saves the answer to the App Group
+(`PlusAccess`), and the extensions read that. Without Plus, calendar blocks stay saved but do
+nothing, and existing journal entries can still be read and exported.
+
+A debug build has Plus turned on until you switch it off in Settings › Diagnostics. Run from
+Xcode, purchases go through Apple's test store using `Config/Plus.storekit`; installed any
+other way, the plans are samples and nothing is charged.
+
 ### The cooldown
 
 When a break ends, a wait starts before another can begin — otherwise the whole day's
