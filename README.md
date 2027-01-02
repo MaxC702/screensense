@@ -12,7 +12,7 @@ itself rather than by a VPN profile or a DNS trick.
 <p align="center">
   <img src="docs/screenshots/breaks.png" width="200" alt="Breaks today: two of three breaks left, with the streak and its level at the top">
   <img src="docs/screenshots/break-running.png" width="200" alt="A break running, counting down until blocking resumes">
-  <img src="docs/screenshots/settings.png" width="200" alt="Settings: blocked apps, the blocking switch, daily allowance, breaks per day and break length">
+  <img src="docs/screenshots/settings.png" width="200" alt="Settings: ScreenSense Plus, blocked apps, the blocking switch, daily allowance, breaks per day and break length">
   <img src="docs/screenshots/streak.png" width="200" alt="Streak: 124 days at White heat, with the last 7 days charted by level">
 </p>
 <p align="center">

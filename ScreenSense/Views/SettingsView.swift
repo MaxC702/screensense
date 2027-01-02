@@ -35,6 +35,8 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle("Settings")
 
+                PlusRow().padding(.bottom, 36)
+
                 SectionLabel("Protection")
                 RuledList {
                     blockedAppsRow
@@ -63,9 +65,6 @@ struct SettingsView: View {
                         if model.dailyQuestionOn || model.settings.asksAfterBlockScreen { shortcutsRow }
                     }
                 }
-
-                SectionLabel("ScreenSense Plus").padding(.top, 40)
-                RuledList { PlusRow() }
 
                 #if DEBUG
                 SectionLabel("Support").padding(.top, 40)
