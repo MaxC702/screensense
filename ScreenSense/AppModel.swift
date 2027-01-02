@@ -264,7 +264,9 @@ final class AppModel: ObservableObject {
 
     /// Days blocking has been left switched on, counting today.
     var streakDays: Int { state.streakDays(now: now) }
-    var bestStreak: Int { state.bestStreak }
+    /// The stored best is only written when a run ends, so the run going now has
+    /// to be counted in.
+    var bestStreak: Int { max(state.bestStreak, streakDays) }
 
     /// True for the rest of a day a run was lost on, whether or not blocking has
     /// since gone back on. The count is held at zero and the flame is out for

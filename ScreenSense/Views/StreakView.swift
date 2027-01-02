@@ -15,6 +15,7 @@ struct StreakView: View {
 
     @State private var range: Range = .week
     @State private var isAskingBaseline = false
+    @State private var isShowingLevels = false
     /// Asked at most once per launch. The sheet is dismissible, and re-opening
     /// it every time this tab is touched would turn one question into nagging.
     @State private var hasOfferedBaseline = false
@@ -40,6 +41,9 @@ struct StreakView: View {
         }
         .sheet(isPresented: $isAskingBaseline) {
             BaselineSheet().environmentObject(model)
+        }
+        .sheet(isPresented: $isShowingLevels) {
+            LevelSheet().environmentObject(model)
         }
     }
 
@@ -275,8 +279,24 @@ struct StreakView: View {
                 }
             }
             .padding(.top, 20)
+            .contentShape(Rectangle())
+            .onTapGesture { isShowingLevels = true }
 
             RuledList {
+                Button { isShowingLevels = true } label: {
+                    HStack {
+                        Text("See how your level works")
+                            .font(.system(size: 15))
+                            .foregroundColor(Theme.foreground)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.faint)
+                    }
+                    .contentShape(Rectangle())
+                    .ruledRow(padding: 14)
+                }
+                .buttonStyle(.plain)
                 baselineRow.ruledRow(padding: 14)
             }
             .padding(.top, 20)
@@ -303,11 +323,8 @@ struct StreakView: View {
             Rule()
 
             VStack(alignment: .leading, spacing: 16) {
-                fact("cup.and.saucer", "Breaks don't cost the streak — only the minutes count.")
-                fact(
-                    "power",
-                    "Turning blocking off does: the day is spent, the count restarts tomorrow, and the flame drops a rung. \(StreakLevel.relightDays) days of blocking wins the rung back."
-                )
+                fact("clock", "Your level depends on how many minutes a day you spend on your blocked apps, averaged over the last \(window) days.")
+                fact("flame", "Each day starts at Blue flame, then drops to lower levels as you spend more minutes on your blocked apps.")
                 if model.bestStreak > 0 {
                     fact("trophy", "Best run: \(model.bestStreak) day\(model.bestStreak == 1 ? "" : "s").")
                 }
