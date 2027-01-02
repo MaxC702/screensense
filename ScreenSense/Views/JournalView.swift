@@ -8,7 +8,6 @@ struct JournalView: View {
 
     @State private var editing: JournalEntry?
     @State private var isWriting = false
-    @State private var isShowingPlus = false
     /// Which folders are open. Today starts open.
     @State private var openFolders: Set<String> = ["today"]
 
@@ -54,7 +53,6 @@ struct JournalView: View {
         .sheet(isPresented: $isWriting) {
             JournalEntrySheet(mode: .new).environmentObject(model)
         }
-        .sheet(isPresented: $isShowingPlus) { PlusSheet().environmentObject(model) }
     }
 
     // MARK: - This week
@@ -272,7 +270,7 @@ struct JournalView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 8)
-                Button("See ScreenSense Plus") { isShowingPlus = true }
+                Button("Get ScreenSense Plus") { model.isShowingPlus = true }
                     .buttonStyle(PillButtonStyle())
             }
             if !model.journal.isEmpty {

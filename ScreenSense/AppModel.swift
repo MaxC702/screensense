@@ -36,6 +36,10 @@ final class AppModel: ObservableObject {
     @Published var errorMessage: String?
     /// Whether the user has ScreenSense Plus: the calendar and the journal.
     @Published private(set) var hasPlus = PlusAccess.isActive()
+    /// The page that sells Plus. Shown by `RootView` and not by the screens
+    /// with a button for it: some of those are replaced as soon as Plus turns
+    /// on, and a page whose screen is gone can't be closed.
+    @Published var isShowingPlus = false
     /// Newest first.
     @Published private(set) var journal: [JournalEntry]
     /// A session that ended and has not been written up or skipped. The app
@@ -614,6 +618,7 @@ final class AppModel: ObservableObject {
         selection = BreakStore.loadSelection()
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
         hasPlus = PlusAccess.isActive()
+        if hasPlus { isShowingPlus = false }
         // Without the journal there is nowhere to write it up.
         if !hasPlus {
             JournalStore.clearPending()

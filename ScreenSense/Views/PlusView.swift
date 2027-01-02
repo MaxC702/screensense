@@ -5,7 +5,6 @@ import SwiftUI
 struct PlusSheet: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var store = PlusStore.shared
-    @Environment(\.dismiss) private var dismiss
     @State private var plan: PlusStore.Plan = .yearly
 
     private var offer: PlusStore.Offer? { store.offers.first { $0.plan == plan } ?? store.offers.first }
@@ -30,7 +29,7 @@ struct PlusSheet: View {
             .pushedScreen("ScreenSense Plus")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Close") { dismiss() }
+                    Button("Close") { model.isShowingPlus = false }
                         .foregroundColor(Theme.muted)
                 }
             }
@@ -38,7 +37,6 @@ struct PlusSheet: View {
         .foregroundColor(Theme.foreground)
         .tint(Theme.muted)
         .task { await store.loadOffers() }
-        .onChange(of: model.hasPlus) { if $0 { dismiss() } }
         .alert(
             "ScreenSense Plus",
             isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } }),
@@ -188,7 +186,6 @@ struct PlusOffer: View {
     /// What happened to things the user already has there.
     var kept: String?
     @EnvironmentObject private var model: AppModel
-    @State private var isShowingPlus = false
 
     var body: some View {
         ScrollView {
@@ -199,7 +196,7 @@ struct PlusOffer: View {
                 if let kept { Text(kept) }
                 Text("The \(title.lowercased()) is part of ScreenSense Plus.")
                     .foregroundColor(Theme.foreground)
-                Button("See ScreenSense Plus") { isShowingPlus = true }
+                Button("Get ScreenSense Plus") { model.isShowingPlus = true }
                     .buttonStyle(PillButtonStyle())
                     .padding(.top, 12)
             }
@@ -211,7 +208,6 @@ struct PlusOffer: View {
             .padding(.bottom, 32)
         }
         .background(Theme.background.ignoresSafeArea())
-        .sheet(isPresented: $isShowingPlus) { PlusSheet().environmentObject(model) }
     }
 }
 
@@ -219,12 +215,11 @@ struct PlusOffer: View {
 struct PlusRow: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var store = PlusStore.shared
-    @State private var isShowingPlus = false
     @State private var isManaging = false
 
     var body: some View {
         Button {
-            if store.subscription != nil { isManaging = true } else if !model.hasPlus { isShowingPlus = true }
+            if store.subscription != nil { isManaging = true } else if !model.hasPlus { model.isShowingPlus = true }
         } label: {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -247,7 +242,6 @@ struct PlusRow: View {
             .ruledRow()
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $isShowingPlus) { PlusSheet().environmentObject(model) }
         .manageSubscriptionsSheet(isPresented: $isManaging)
     }
 

@@ -42,6 +42,7 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             topBar
+            plusLine.padding(.top, 20)
 
             // On its own line under the bar rather than beside the badge, so a
             // long name has the full width and never squeezes the flame.
@@ -51,8 +52,31 @@ struct HomeView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 28)
+                .padding(.top, 6)
                 .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// Above the greeting: that the user has Plus, or the way to get it.
+    @ViewBuilder
+    private var plusLine: some View {
+        if model.hasPlus {
+            Text("ScreenSense Plus")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(Theme.muted)
+        } else {
+            Button { model.isShowingPlus = true } label: {
+                HStack(spacing: 4) {
+                    Text("Get ScreenSense Plus")
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(Theme.muted)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -6)
         }
     }
 

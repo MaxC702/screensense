@@ -20,12 +20,14 @@ struct RootView: View {
     /// first, then the question from the block screen's notification, then the
     /// end-of-day question.
     private enum Prompt: Identifiable {
+        case plus
         case finished(FinishedSession)
         case instead
         case daily
 
         var id: String {
             switch self {
+            case .plus: return "plus"
             case .finished(let session): return "finished-\(session.endedAt.timeIntervalSince1970)"
             case .instead: return "instead"
             case .daily: return "daily"
@@ -33,16 +35,18 @@ struct RootView: View {
         }
     }
 
-    /// Only cleared by Save or Skip in the sheet, never by the binding, so a
-    /// question is dropped by nothing but an answer.
+    /// The page about Plus, which can be swiped away, or a question. A question
+    /// is only cleared by Save or Skip in the sheet, never by the binding, so it
+    /// is dropped by nothing but an answer.
     private var prompt: Binding<Prompt?> {
         Binding(
             get: {
+                if model.isShowingPlus { return .plus }
                 if let session = model.finishedSession { return .finished(session) }
                 if model.isAskingInstead { return .instead }
                 return model.isAskingDailyQuestion ? .daily : nil
             },
-            set: { _ in }
+            set: { if $0 == nil { model.isShowingPlus = false } }
         )
     }
 
@@ -100,6 +104,8 @@ struct RootView: View {
                 // closed.
                 .sheet(item: prompt) { prompt in
                     switch prompt {
+                    case .plus:
+                        PlusSheet().environmentObject(model)
                     case .finished(let session):
                         JournalEntrySheet(mode: .finished(session)).environmentObject(model)
                     case .instead:
