@@ -77,7 +77,7 @@ struct HomeView: View {
                 plusBullet("Calendar to set times with no breaks")
                 plusBullet("Add your schedule from a photo")
                 plusBullet("\(model.wording.logName) of what you did each day")
-                plusBullet("Daily check-in questions")
+                plusBullet("Daily check-in questions about what you accomplished")
             }
             Button("Get ScreenSense Plus") { model.plusPage = .offer }
                 .buttonStyle(PillButtonStyle())
