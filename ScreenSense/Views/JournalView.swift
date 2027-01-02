@@ -13,22 +13,21 @@ struct JournalView: View {
 
     private var wording: SessionWording { model.wording }
 
+    /// Opened without Plus to read, delete or export entries already written.
+    var onlyOldEntries = false
+
     var body: some View {
-        if model.hasPlus || !model.journal.isEmpty {
+        if model.hasPlus || onlyOldEntries {
             entries
         } else {
-            PlusOffer(
-                title: wording.logName,
-                text: "Write down what you did instead of using your blocked apps, and look back on it. ScreenSense asks you once a day, so you don't have to remember."
-            )
+            PlusOffer(feature: .journal)
         }
     }
 
-    /// Without Plus, entries already written can be read, deleted and exported.
     private var entries: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ScreenTitle(wording.logName)
+                ScreenTitle(onlyOldEntries ? "Your entries" : wording.logName)
                 if model.journal.isEmpty {
                     Text(wording.emptyLog)
                         .font(.system(size: 15))
@@ -36,7 +35,7 @@ struct JournalView: View {
                         .foregroundColor(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    weekSection
+                    if !onlyOldEntries { weekSection }
                     entriesSection
                 }
 
@@ -262,16 +261,6 @@ struct JournalView: View {
             if model.hasPlus {
                 Button("New entry") { isWriting = true }
                     .buttonStyle(PillButtonStyle(kind: .secondary))
-            } else {
-                Text("You can still read and export your entries. Writing new ones is part of ScreenSense Plus.")
-                    .font(.system(size: 14))
-                    .lineSpacing(2)
-                    .foregroundColor(Theme.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 8)
-                Button("Get ScreenSense Plus") { model.isShowingPlus = true }
-                    .buttonStyle(PillButtonStyle())
             }
             if !model.journal.isEmpty {
                 ShareLink(item: exportText, subject: Text(wording.logName)) {

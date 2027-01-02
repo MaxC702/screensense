@@ -42,7 +42,12 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             topBar
-            plusLine.padding(.top, 20)
+            if model.hasPlus {
+                Text("ScreenSense Plus")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(Theme.muted)
+                    .padding(.top, 20)
+            }
 
             // On its own line under the bar rather than beside the badge, so a
             // long name has the full width and never squeezes the flame.
@@ -52,32 +57,33 @@ struct HomeView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
+                .padding(.top, model.hasPlus ? 6 : 28)
                 .accessibilityAddTraits(.isHeader)
+
+            if !model.hasPlus { plusCard }
         }
     }
 
-    /// Above the greeting: that the user has Plus, or the way to get it.
-    @ViewBuilder
-    private var plusLine: some View {
-        if model.hasPlus {
-            Text("ScreenSense Plus")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(Theme.muted)
-        } else {
-            Button { model.isShowingPlus = true } label: {
-                HStack(spacing: 4) {
-                    Text("Get ScreenSense Plus")
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
-                }
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(Theme.muted)
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
+    /// Under the greeting without Plus: what is missing, and the way to get it.
+    private var plusCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("You don't have ScreenSense Plus", systemImage: "lock.fill")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(Theme.foreground)
+                Text("It adds a calendar that stops breaks during class or studying, and a \(model.wording.logName.lowercased()).")
+                    .font(.system(size: 14))
+                    .lineSpacing(2)
+                    .foregroundColor(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.plain)
-            .padding(.vertical, -6)
+            Button("Get ScreenSense Plus") { model.plusPage = .offer }
+                .buttonStyle(PillButtonStyle())
         }
+        .padding(18)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+        .padding(.top, 24)
     }
 
     /// "Good morning, Max", or without the name if none was given.

@@ -11,25 +11,21 @@ struct PlusSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ScreenTitle("ScreenSense Plus")
-                    features
-                    Text("Blocking, breaks, \(model.wording.sessionNameLower)s and streaks stay free.")
-                        .font(.system(size: 14))
-                        .foregroundColor(Theme.muted)
-                        .padding(.top, 16)
-                    plans.padding(.top, 32)
+            Group {
+                // One sheet for both, so going from the demo to the prices does
+                // not close one and open another.
+                if case .demo(let feature) = model.plusPage {
+                    PlusDemo(feature: feature)
+                } else {
+                    offerPage
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background.ignoresSafeArea())
             .pushedScreen("ScreenSense Plus")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Close") { model.isShowingPlus = false }
+                    Button("Close") { model.plusPage = nil }
                         .foregroundColor(Theme.muted)
                 }
             }
@@ -45,35 +41,32 @@ struct PlusSheet: View {
         )
     }
 
+    private var offerPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ScreenTitle("ScreenSense Plus")
+                features
+                Text("Blocking, breaks, \(model.wording.sessionNameLower)s and streaks stay free.")
+                    .font(.system(size: 14))
+                    .foregroundColor(Theme.muted)
+                    .padding(.top, 16)
+                plans.padding(.top, 32)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+    }
+
     // MARK: - What is in it
 
     private var features: some View {
         RuledList {
-            feature("calendar", "Calendar", "Add times when you can't take breaks, like class, studying or sleep.")
-            feature("text.viewfinder", "Add your schedule quickly", "From a photo, a typed sentence, Google Calendar or iPhone Calendar.")
-            feature(model.wording.tabSymbol, model.wording.logName, "Write down what you did instead of using your blocked apps, and look back on it.")
-            feature("bell", "Reminders to write", "A question at the end of the day, and one after you close the block screen.")
+            PlusPoint(symbol: "calendar", title: "Calendar", text: "Add times when you can't take breaks, like class, studying or sleep.")
+            PlusPoint(symbol: "text.viewfinder", title: "Add your schedule quickly", text: "From a photo, a typed sentence, Google Calendar or iPhone Calendar.")
+            PlusPoint(symbol: model.wording.tabSymbol, title: model.wording.logName, text: "Write down what you did instead of using your blocked apps, and look back on it.")
+            PlusPoint(symbol: "bell", title: "Reminders to write", text: "A question at the end of the day, and one after you close the block screen.")
         }
-    }
-
-    private func feature(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 18))
-                .foregroundColor(Theme.muted)
-                .frame(width: 26)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 16, weight: .medium))
-                Text(text)
-                    .font(.system(size: 14))
-                    .lineSpacing(2)
-                    .foregroundColor(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .ruledRow(padding: 14)
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Plans
@@ -179,38 +172,6 @@ struct PlusSheet: View {
     }
 }
 
-/// Shown in place of a screen that needs Plus.
-struct PlusOffer: View {
-    let title: String
-    let text: String
-    /// What happened to things the user already has there.
-    var kept: String?
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ScreenTitle(title).padding(.bottom, -16)
-                    .foregroundColor(Theme.foreground)
-                Text(text)
-                if let kept { Text(kept) }
-                Text("The \(title.lowercased()) is part of ScreenSense Plus.")
-                    .foregroundColor(Theme.foreground)
-                Button("Get ScreenSense Plus") { model.isShowingPlus = true }
-                    .buttonStyle(PillButtonStyle())
-                    .padding(.top, 12)
-            }
-            .font(.system(size: 15))
-            .lineSpacing(3)
-            .foregroundColor(Theme.muted)
-            .padding(.horizontal, 24)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
-        }
-        .background(Theme.background.ignoresSafeArea())
-    }
-}
-
 /// The row in Settings: what the user has, or the way to get it.
 struct PlusRow: View {
     @EnvironmentObject private var model: AppModel
@@ -219,7 +180,7 @@ struct PlusRow: View {
 
     var body: some View {
         Button {
-            if store.subscription != nil { isManaging = true } else if !model.hasPlus { model.isShowingPlus = true }
+            if store.subscription != nil { isManaging = true } else if !model.hasPlus { model.plusPage = .offer }
         } label: {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
