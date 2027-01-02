@@ -16,7 +16,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 if PreviewEnvironment.isSimulator { simulatorBanner }
-                if needsSetup { setupRow }
+                if needsSetup { setupRow } else { blockingStatus }
 
                 // A running session takes the breaks' place rather than
                 // sitting above them: there is nothing to do with a break
@@ -112,17 +112,8 @@ struct HomeView: View {
 
     private var topBar: some View {
         HStack(spacing: 4) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(model.state.blockingEnabled ? Theme.ok : Theme.faint)
-                    .frame(width: 6, height: 6)
-                statusLine
-                    .font(.system(size: 13))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 0)
             streakBadge
+            Spacer(minLength: 0)
             NavigationLink {
                 SettingsView()
             } label: {
@@ -137,32 +128,23 @@ struct HomeView: View {
         .padding(.top, 8)
     }
 
-    /// The level's name sits here, immediately under the wordmark and a few
-    /// points from the badge it explains — a colour on its own means nothing
-    /// until something nearby says what it is called.
-    private var statusLine: Text {
-        let on = model.state.blockingEnabled
-        let status = Text(on ? "Blocking is on" : "Blocking is off")
-            .foregroundColor(Theme.muted)
-        // Nothing about a lost streak belongs on this line. Sat next to
-        // "Blocking is on", a phrase like "starts again tomorrow" reads as a
-        // claim about the blocking rather than about the count — and there is no
-        // wording that reliably survives being read a word and a half away from
-        // the wrong subject. The broken flame carries it instead, and the tab it
-        // opens is where the sentence goes.
-        guard on, model.streakDays > 0 else { return status }
+    /// Right above the breaks. Left out while `setupRow` is showing, which says
+    /// what is off or missing in the same place.
+    private var blockingStatus: some View {
+        HStack(spacing: 8) {
+            Circle().fill(Theme.ok).frame(width: 6, height: 6)
+            Text("Blocking is on")
+                .font(.system(size: 14))
+                .foregroundColor(Theme.muted)
+        }
+        .accessibilityElement(children: .combine)
+        .padding(.top, 28)
+    }
 
-        // While relighting, this says so *instead of* naming the level. Both
-        // together wrap onto a second line, and the level is already being said
-        // by the colour of the badge two inches to the right — whereas the fact
-        // that a rung is missing is said by nothing else on this screen.
-        let trailing = model.isRelighting
-            ? Text("Relighting").foregroundColor(model.streakLevel.tint)
-            : Text(model.streakLevel.name).foregroundColor(model.streakLevel.tint)
-
-        return status
-            + Text("  ·  ").foregroundColor(Theme.faint)
-            + trailing.font(.system(size: 16, weight: .medium))
+    /// The level's name, or that a level is being earned back. The colour alone
+    /// means nothing until something nearby says what it is called.
+    private var levelName: String {
+        model.isRelighting ? "Relighting" : model.streakLevel.name
     }
 
     /// Days blocking has been left on, sat in the header rather than in the
@@ -195,8 +177,15 @@ struct HomeView: View {
                 if let charge = model.levelCharge, lit {
                     LevelBattery(charge: charge, tint: tint, size: CGSize(width: 7, height: 18))
                 }
+                if lit {
+                    Text(levelName)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(tint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.leading, 4)
+                }
             }
-            .padding(.horizontal, 8)
             // Matches the gear button, so the two sit on one line across the top.
             .frame(height: 36)
             .contentShape(Rectangle())
@@ -314,8 +303,9 @@ struct HomeView: View {
             .padding(.top, 40)
         }
         // Closer to the greeting than the sections below are to each other,
-        // so the heading reads as belonging to the ring under it.
-        .padding(.top, 28)
+        // so the heading reads as belonging to the ring under it. Closer still
+        // to the line about blocking, when that is there.
+        .padding(.top, needsSetup ? 28 : 10)
     }
 
     private func ringFigure(_ value: String, caption: String) -> some View {
