@@ -94,7 +94,7 @@ struct ScheduleView: View {
             TextField(
                 "Your schedule",
                 text: $text,
-                prompt: Text("Class Monday and Wednesday 10 to 12, homework every day 7 to 9 pm").foregroundColor(Theme.faint),
+                prompt: Text("Work Monday to Friday 9 to 5, reading every day 9 to 11 pm").foregroundColor(Theme.faint),
                 axis: .vertical
             )
             .font(.system(size: 17))

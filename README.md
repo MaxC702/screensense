@@ -10,16 +10,17 @@ itself rather than by a VPN profile or a DNS trick.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/breaks.png" width="200" alt="Breaks today: two of three breaks left, with the day's budget below">
+  <img src="docs/screenshots/breaks.png" width="200" alt="Breaks today: two of three breaks left, with the streak and its level at the top">
   <img src="docs/screenshots/break-running.png" width="200" alt="A break running, counting down until blocking resumes">
   <img src="docs/screenshots/settings.png" width="200" alt="Settings: blocked apps, the blocking switch, daily allowance, breaks per day and break length">
-  <img src="docs/screenshots/streak.png" width="200" alt="Streak: 34 days at White heat, with the last 7 days charted by level">
+  <img src="docs/screenshots/streak.png" width="200" alt="Streak: 124 days at White heat, with the last 7 days charted by level">
 </p>
 <p align="center">
   <img src="docs/screenshots/journal.png" width="200" alt="Journal: time studied this week, split by class, with today's entries below">
+  <img src="docs/screenshots/calendar.png" width="200" alt="Calendar: a week with work, dinner and reading blocks">
   <img src="docs/screenshots/daily-question.png" width="200" alt="The end-of-day question: What did you do today instead of your blocked apps?">
 </p>
-<p align="center"><em>Breaks · a break running · settings · streak · journal · the end-of-day question. Captured in the simulator with sample data.</em></p>
+<p align="center"><em>Breaks · a break running · settings · streak · journal · calendar · the end-of-day question. Captured in the simulator with sample data.</em></p>
 
 ## Why this exists
 
@@ -75,8 +76,13 @@ Ending a break early does **not** refund it. That's the point of a budget.
 ### ScreenSense Plus
 
 The calendar and the journal (with its end-of-day question and the notification after the
-block screen) need a subscription. Blocking, breaks, study sessions and streaks do not, and
-there is no limit on how many apps you block.
+block screen) need a subscription: $4.99 a month, or $24.99 a year with 7 days free first.
+Blocking, breaks, study sessions, streaks and widgets are free, and there is no limit on how
+many apps you block. The plans are not in App Store Connect yet, so nothing can be bought.
+
+Without Plus, the home screen has a box listing what it adds, and the Journal and Calendar
+tabs explain what they do. **See how it works** there plays a few screenshots from
+`Assets.xcassets/Demo`. They are pictures, so retake them when those screens change.
 
 Only the app talks to the App Store (`PlusStore`). It saves the answer to the App Group
 (`PlusAccess`), and the extensions read that. Without Plus, calendar blocks stay saved but do
@@ -169,7 +175,7 @@ which is a manual review that can take days or weeks.
 **2. Free vs. paid account.** A free Apple ID ("Personal Team") allows on-device testing,
 but with limits that bite this project specifically:
 
-- **10 App IDs per 7 days.** ScreenSense needs 5 registrations (4 targets + 1 App Group),
+- **10 App IDs per 7 days.** ScreenSense needs 6 registrations (5 targets + 1 App Group),
   so two setup attempts in a week can exhaust the quota and lock you out until it resets.
 - **Provisioning expires after 7 days**, so the app stops launching weekly until you
   rebuild from Xcode.
@@ -185,8 +191,8 @@ Try free if you want — it costs nothing and you'll know within half an hour. B
 1. **Choose apps** — Apple's own picker. Pick as many apps, whole categories, and websites
    as you want.
 2. **Toggle blocking on.** Blocked apps now show the ScreenSense shield.
-3. **Set your budget** — the gear in the top right, or tap the "Each break lasts" row on
-   the home screen. Breaks per day is a 1–5 segmented control; break length is a 1–30
+3. **Set your budget** — the gear in the top right of the home screen, or tap the "Each break lasts" row
+   there. Breaks per day is a 1–5 segmented control; break length is a 1–30
    minute slider; the wait between breaks is a 5–60 minute slider. Changes save immediately
    and the block screen picks them up at once.
 4. **Need in?** Either open ScreenSense and hit **Start break**, or tap **Take a break**
@@ -196,7 +202,17 @@ Try free if you want — it costs nothing and you'll know within half an hour. B
 Lowering breaks-per-day below what you've already spent today doesn't claw anything back;
 it takes effect from tomorrow, and the settings screen says so when that applies.
 
+### The streak
+
+The streak counts the days blocking has been left on. Its level, from Ember up to Blue flame,
+follows the minutes a day you spend on breaks, compared with the screen time you started from.
+Both are at the top left of the home screen. On the Streak tab, tap your daily average to see
+how many minutes each level takes.
+
 ### The journal
+
+Part of ScreenSense Plus.
+
 
 Once a day, at a time you pick in Settings (9 PM by default), ScreenSense sends a
 notification asking what you did instead of your blocked apps. Tapping it opens the
@@ -221,10 +237,12 @@ or delete any entry, and export all of them as text.
 If you told the app you're a student, this tab is called **Log** and the week is also split
 by class. For everyone else it's called **Journal**.
 
-## The calendar
+### The calendar
+
+Part of ScreenSense Plus.
 
 The Calendar tab shows a day, 3 days, a week or a month. Tap or hold a time to add a block, such as
-class from 3 to 6 PM, once or every week on the days you pick. Your apps are blocked outside
+work from 9 to 5, once or every week on the days you pick. Your apps are blocked outside
 blocks too; during one you can't take a break at all. A break that would run into a block
 ends when the block starts.
 
@@ -242,7 +260,8 @@ Apple's on-device model, which needs iOS 26 and Apple Intelligence.
 
 ScreenSense never learns which apps you blocked. `FamilyControls` returns opaque,
 device-bound tokens — no bundle IDs, no names, nothing inspectable or loggable. All state
-lives in a local App Group container. There is no network code in this project.
+lives in a local App Group container. There is no network code in this
+project; the only thing it contacts is the App Store, through StoreKit, for ScreenSense Plus.
 
 Events are only read from the iPhone's Calendar while the import screen is open, and only the
 ones you add are kept. ScreenSense never changes the calendar.
@@ -256,23 +275,30 @@ them, so export them first if you want to keep them.
 
 ```
 Config/Signing.xcconfig   Team ID + bundle prefix — the only file to edit
-project.yml               XcodeGen spec (4 targets)
+Config/Plus.storekit      The Plus plans, for Apple's test store in Xcode
+project.yml               XcodeGen spec (5 targets)
 Shared/                   Compiled into all five targets
   AppIdentifiers.swift    App Group plumbing
   BreakState.swift        Hard limits + state model + daily rollover
   BreakSettings.swift     User-chosen breaks/day and break length
   BlockCalendar.swift     Calendar blocks, and when they stop a break
+  Journal.swift           Journal entries
+  StreakLevel.swift       The streak's levels
+  PlusAccess.swift        Whether Plus is on, for the app and the extensions
   BreakStore.swift        App Group persistence
   ShieldController.swift  The only writer of shield tokens
   BreakEngine.swift       start / end / reconcile a break
 ScreenSense/              SwiftUI app
+  PlusStore.swift         Buying and restoring Plus
+  CalendarImport.swift    Import from iPhone and Google Calendar
+  ScheduleReader.swift    Reads a schedule from a photo or text
 Widget/                   Home Screen and Lock Screen widget
 Monitor/                  DeviceActivityMonitor extension
 ShieldConfig/             Block screen appearance
 ShieldAction/             Block screen buttons
 Tools/
   make-icon.swift         Renders the app icon
-  ui-preview.html         Every screen and state, in a browser
+  ui-preview.html         The original screens, in a browser
 ```
 
 ## Known limits
@@ -287,8 +313,8 @@ Tools/
 
 ## The UI preview
 
-`Tools/ui-preview.html` renders every screen and state as static HTML — open it in any
-browser, no Xcode and no device:
+`Tools/ui-preview.html` renders the original screens as static HTML — open it in any browser,
+no Xcode and no device. It is out of date: it has no streak, journal, calendar or Plus.
 
 ```bash
 open Tools/ui-preview.html

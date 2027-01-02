@@ -71,8 +71,6 @@ struct SettingsView: View {
                 SectionLabel("Support").padding(.top, 40)
                 RuledList { diagnosticsLink }
                 #endif
-
-                explainer
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 48)
@@ -599,19 +597,4 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
     #endif
-
-    private var explainer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("A break runs on the clock. Start a 5-minute break and the block comes back 5 minutes later, whether or not you spent them in the app.")
-            Text("The wait between breaks is the same, so it can't be run down from inside a blocked app either.")
-            Text("Breaks reset at midnight. Ending one early doesn't give it back, and it still starts the wait.")
-            Text("Your streak's level comes from breaks per day times break length — the unblocked time you allow yourself. The wait between breaks changes when that time can be spent, not how much of it there is, so it doesn't count towards the level.")
-        }
-        .font(.system(size: 12))
-        .lineSpacing(2)
-        .foregroundColor(Theme.faint)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 40)
-    }
 }
