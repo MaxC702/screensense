@@ -172,7 +172,9 @@ struct PlusSheet: View {
     }
 }
 
-/// The row in Settings: what the user has, or the way to get it.
+/// The card at the top of Settings: what the user has, or the way to get it.
+/// Light without Plus, so it is the first thing seen on a dark page, and dark
+/// like everything else once there is nothing to offer.
 struct PlusRow: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var store = PlusStore.shared
@@ -183,28 +185,32 @@ struct PlusRow: View {
             if store.subscription != nil { isManaging = true } else if !model.hasPlus { model.plusPage = .offer }
         } label: {
             HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 16))
-                        .foregroundColor(Theme.foreground)
+                        .font(Theme.display(22))
+                        .foregroundColor(model.hasPlus ? Theme.foreground : Theme.background)
                     Text(detail)
-                        .font(.system(size: 13))
-                        .foregroundColor(Theme.muted)
+                        .font(.system(size: 14))
+                        .foregroundColor(model.hasPlus ? Theme.muted : Theme.background.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 if store.subscription != nil || !model.hasPlus {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(Theme.faint)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(model.hasPlus ? Theme.faint : Theme.background)
                 }
             }
-            .contentShape(Rectangle())
-            .ruledRow()
+            .padding(18)
+            .background(model.hasPlus ? Theme.surface : Theme.foreground, in: card)
+            .overlay(card.strokeBorder(Theme.hairline, lineWidth: model.hasPlus ? 1 : 0))
+            .contentShape(card)
         }
         .buttonStyle(.plain)
         .manageSubscriptionsSheet(isPresented: $isManaging)
     }
+
+    private var card: RoundedRectangle { RoundedRectangle(cornerRadius: 20, style: .continuous) }
 
     private var title: String {
         if store.subscription != nil { return "Manage subscription" }
