@@ -408,11 +408,6 @@ final class AppModel: ObservableObject {
     ///
     /// On the rated average, so it stays true after a band change: every extra
     /// minute from here on is spent on this ladder, where it counts one for one.
-    /// How many fewer breaks a day would reach the next level, and which.
-    var fewerBreaksForNextLevel: (breaks: Int, level: StreakLevel)? {
-        StreakForecast.fewerBreaksForNextLevel(state: state, settings: settings, now: now)
-    }
-
     var levelHeadroom: Double? {
         guard let average = ratedAverageMinutes else { return nil }
         return streakLevel.headroom(atDailyMinutes: average, baseline: baselineMinutes)
