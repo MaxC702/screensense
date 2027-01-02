@@ -393,7 +393,7 @@ struct HomeView: View {
             return "Next break at \(model.nextBreakTime.blockTimeText())"
         }
         if model.isCoolingDown {
-            return "Next break in \(model.cooldownText)"
+            return "Next break available in \(model.cooldownText)"
         }
         if let end = model.shortenedBreakEnd {
             return "Start break until \(end.blockTimeText())"
