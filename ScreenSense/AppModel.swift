@@ -34,6 +34,12 @@ final class AppModel: ObservableObject {
     @Published var selection: FamilyActivitySelection
     @Published var isPickerPresented = false
     @Published var errorMessage: String?
+    /// Whether the user has ScreenSense Plus: the calendar and the journal.
+    @Published private(set) var hasPlus = PlusAccess.isActive()
+    /// The page that sells Plus. Shown by `RootView` and not by the screens
+    /// with a button for it: some of those are replaced as soon as Plus turns
+    /// on, and a page whose screen is gone can't be closed.
+    @Published var isShowingPlus = false
     /// Newest first.
     @Published private(set) var journal: [JournalEntry]
     /// A session that ended and has not been written up or skipped. The app
@@ -67,16 +73,20 @@ final class AppModel: ObservableObject {
         selection = BreakStore.loadSelection()
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
         journal = JournalStore.loadEntries()
-        finishedSession = JournalStore.loadPending()
+        finishedSession = PlusAccess.isActive() ? JournalStore.loadPending() : nil
 
         NotificationRouter.shared.onTap = { [weak self] category in
             switch category {
             case DailyQuestion.notificationCategory: self?.askDailyQuestion()
-            case BlockScreenNudge.category: self?.isAskingInstead = true
+            case BlockScreenNudge.category: self?.isAskingInstead = PlusAccess.isActive()
             default: break
             }
         }
         watchAuthorization()
+        PlusStore.shared.onChange = { [weak self] in
+            BreakEngine.calendarChanged()
+            self?.refresh()
+        }
     }
 
     private func watchAuthorization() {
@@ -188,7 +198,7 @@ final class AppModel: ObservableObject {
     /// Opened from the notification. Asked even if today was already
     /// answered, because tapping it is asking to write.
     func askDailyQuestion() {
-        guard finishedSession == nil else { return }
+        guard hasPlus, finishedSession == nil else { return }
         isAskingDailyQuestion = true
     }
 
@@ -607,6 +617,14 @@ final class AppModel: ObservableObject {
         profile = BreakStore.loadProfile()
         selection = BreakStore.loadSelection()
         authorizationStatus = AuthorizationCenter.shared.authorizationStatus
+        hasPlus = PlusAccess.isActive()
+        if hasPlus { isShowingPlus = false }
+        // Without the journal there is nowhere to write it up.
+        if !hasPlus {
+            JournalStore.clearPending()
+            isAskingDailyQuestion = false
+            isAskingInstead = false
+        }
         finishedSession = JournalStore.loadPending()
         blockCalendar = BlockCalendar.load()
         now = .now
@@ -617,7 +635,7 @@ final class AppModel: ObservableObject {
         }
         if UserDefaults.standard.bool(forKey: OnboardingKeys.completed) {
             Task {
-                await DailyQuestion.requestPermissionIfNeeded(wanted: settings.asksAfterBlockScreen)
+                await DailyQuestion.requestPermissionIfNeeded(wanted: hasPlus && settings.asksAfterBlockScreen)
                 await DailyQuestion.reschedule()
             }
         }

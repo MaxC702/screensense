@@ -55,12 +55,17 @@ struct SettingsView: View {
                     reasonsRow
                 }
 
-                SectionLabel(model.wording.logName).padding(.top, 40)
-                RuledList {
-                    dailyQuestionRow
-                    afterBlockScreenRow
-                    if model.dailyQuestionOn || model.settings.asksAfterBlockScreen { shortcutsRow }
+                if model.hasPlus {
+                    SectionLabel(model.wording.logName).padding(.top, 40)
+                    RuledList {
+                        dailyQuestionRow
+                        afterBlockScreenRow
+                        if model.dailyQuestionOn || model.settings.asksAfterBlockScreen { shortcutsRow }
+                    }
                 }
+
+                SectionLabel("ScreenSense Plus").padding(.top, 40)
+                RuledList { PlusRow() }
 
                 #if DEBUG
                 SectionLabel("Support").padding(.top, 40)

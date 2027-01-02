@@ -40,6 +40,10 @@ enum DailyQuestion {
         set { defaults.set(newValue, forKey: enabledKey) }
     }
 
+    /// The journal is part of Plus, so without it nothing is asked. The switch
+    /// keeps its own setting for when it comes back.
+    private static var isOn: Bool { isEnabled && PlusAccess.isActive() }
+
     /// Minutes after midnight.
     static var minuteOfDay: Int {
         get { defaults.object(forKey: minuteKey) as? Int ?? defaultMinuteOfDay }
@@ -65,7 +69,7 @@ enum DailyQuestion {
 
     /// Whether the app should ask right now.
     static func isDue(now: Date = .now, calendar: Calendar = .current) -> Bool {
-        isEnabled && now >= time(on: now, calendar: calendar) && !isDone(on: now, calendar: calendar)
+        isOn && now >= time(on: now, calendar: calendar) && !isDone(on: now, calendar: calendar)
     }
 
     // MARK: - Notifications
@@ -77,7 +81,7 @@ enum DailyQuestion {
     /// `wanted` is for the notification sent after the block screen, which can
     /// be on while this question is off.
     static func requestPermissionIfNeeded(wanted: Bool = false) async {
-        guard isEnabled || wanted, !defaults.bool(forKey: askedPermissionKey) else { return }
+        guard isOn || wanted, !defaults.bool(forKey: askedPermissionKey) else { return }
         defaults.set(true, forKey: askedPermissionKey)
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
@@ -115,7 +119,7 @@ enum DailyQuestion {
         center.removePendingNotificationRequests(
             withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(idPrefix) }
         )
-        guard isEnabled else { return }
+        guard isOn else { return }
 
         let content = UNMutableNotificationContent()
         content.title = question

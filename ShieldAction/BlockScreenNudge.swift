@@ -48,7 +48,7 @@ enum BlockScreenNudge {
     static func sendIfDue(then done: @escaping () -> Void) {
         let sent = BreakStore.loadNudges()
         if let reason = reasonToSkip(
-            isOn: BreakStore.loadSettings().asksAfterBlockScreen,
+            isOn: BreakStore.loadSettings().asksAfterBlockScreen && PlusAccess.isActive(),
             state: BreakStore.loadState(),
             sent: sent
         ) {
