@@ -67,15 +67,13 @@ struct HomeView: View {
     /// Under the greeting without Plus: what is missing, and the way to get it.
     private var plusCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("You don't have ScreenSense Plus", systemImage: "lock.fill")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(Theme.foreground)
-                Text("It adds a calendar that stops breaks during class or studying, and a \(model.wording.logName.lowercased()).")
-                    .font(.system(size: 14))
-                    .lineSpacing(2)
-                    .foregroundColor(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+            Label("You don't have ScreenSense Plus", systemImage: "lock.fill")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(Theme.foreground)
+            VStack(alignment: .leading, spacing: 8) {
+                plusBullet("Calendar that stops breaks during class")
+                plusBullet("Add your schedule from a photo")
+                plusBullet("\(model.wording.logName) of what you did each day")
             }
             Button("Get ScreenSense Plus") { model.plusPage = .offer }
                 .buttonStyle(PillButtonStyle())
@@ -84,6 +82,15 @@ struct HomeView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
         .padding(.top, 24)
+    }
+
+    private func plusBullet(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("•").accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 15))
+        .foregroundColor(Theme.muted)
     }
 
     /// "Good morning, Max", or without the name if none was given.
